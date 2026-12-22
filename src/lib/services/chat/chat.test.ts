@@ -1,5 +1,11 @@
-import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from "vitest";
 import { Types } from "mongoose";
+
+// after() only works inside a Next.js request; these tests call the service directly.
+vi.mock("next/server", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("next/server")>()),
+    after: () => {},
+}));
 
 import { setupTestDb, teardownTestDb, clearCollections } from "@/test/db";
 import { makeUser, makeGroup, makeChat } from "@/test/factories";

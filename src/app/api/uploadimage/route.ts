@@ -10,6 +10,8 @@ import { uploadLimiter } from "@/lib/rateLimit";
 import { env } from "@/env";
 import { parseBody } from "@/lib/validation/parseBody";
 import { UploadImageSchema } from "@/lib/validation/uploadimage";
+import { ForbiddenError } from "@/lib/api/errorHandling";
+import { isUserInGroup } from "@/lib/services/group";
 
 // create a presigned URL for uploading images to S3
 export const POST = withAuthAndErrors(
@@ -18,6 +20,15 @@ export const POST = withAuthAndErrors(
             request,
             UploadImageSchema
         );
+
+        // Avatars use the literal "user" in place of a group id.
+        if (groupId === "user") {
+            if (entity !== "avatar" || entityId !== userId) {
+                throw new ForbiddenError("You can only upload your own avatar");
+            }
+        } else {
+            await isUserInGroup(userId, groupId);
+        }
 
         const client = new S3Client({ region: env.AWS_REGION });
         const key = `${groupId}/${entity}/${entityId}/${uuidv4()}`;

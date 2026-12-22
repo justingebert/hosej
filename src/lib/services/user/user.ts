@@ -20,6 +20,7 @@ import {
 } from "@/lib/services/user/mobileSession";
 import { hashDeviceId, isValidDeviceId, normalizeDeviceId } from "@/lib/auth/deviceCredential";
 import { deleteAllPushTokensForUser } from "@/lib/services/pushToken";
+import { assertImageKeyInFolder } from "@/lib/utils/imageKey";
 
 const CONNECT_TOKEN_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const DELETED_USER_SUFFIX = " (deleted)";
@@ -232,6 +233,7 @@ export async function updateUser(userId: string, data: UpdateUserData): Promise<
         if (data.avatar === null || data.avatar === "") {
             unset.avatar = "";
         } else {
+            assertImageKeyInFolder(data.avatar, `user/avatar/${userId}`);
             set.avatar = data.avatar;
         }
     }

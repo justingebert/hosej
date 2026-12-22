@@ -151,10 +151,11 @@ describe("rateSong", () => {
     it("adds a rating to a song", async () => {
         const submitter = await makeUser();
         const rater = await makeUser();
-        const { jukebox, songId } = await setupJukeboxWithSong(submitter._id);
+        const { group, jukebox, songId } = await setupJukeboxWithSong(submitter._id);
 
         const result = await rateSong(
             jukebox._id.toString(),
+            group._id.toString(),
             songId.toString(),
             rater._id.toString(),
             75
@@ -171,31 +172,44 @@ describe("rateSong", () => {
     it("throws ValidationError for rating below 1", async () => {
         const submitter = await makeUser();
         const rater = await makeUser();
-        const { jukebox, songId } = await setupJukeboxWithSong(submitter._id);
+        const { group, jukebox, songId } = await setupJukeboxWithSong(submitter._id);
 
         await expect(
-            rateSong(jukebox._id.toString(), songId.toString(), rater._id.toString(), 0)
+            rateSong(
+                jukebox._id.toString(),
+                group._id.toString(),
+                songId.toString(),
+                rater._id.toString(),
+                0
+            )
         ).rejects.toThrow(ValidationError);
     });
 
     it("throws ValidationError for rating above 100", async () => {
         const submitter = await makeUser();
         const rater = await makeUser();
-        const { jukebox, songId } = await setupJukeboxWithSong(submitter._id);
+        const { group, jukebox, songId } = await setupJukeboxWithSong(submitter._id);
 
         await expect(
-            rateSong(jukebox._id.toString(), songId.toString(), rater._id.toString(), 101)
+            rateSong(
+                jukebox._id.toString(),
+                group._id.toString(),
+                songId.toString(),
+                rater._id.toString(),
+                101
+            )
         ).rejects.toThrow(ValidationError);
     });
 
     it("throws ValidationError for non-number rating", async () => {
         const submitter = await makeUser();
         const rater = await makeUser();
-        const { jukebox, songId } = await setupJukeboxWithSong(submitter._id);
+        const { group, jukebox, songId } = await setupJukeboxWithSong(submitter._id);
 
         await expect(
             rateSong(
                 jukebox._id.toString(),
+                group._id.toString(),
                 songId.toString(),
                 rater._id.toString(),
                 "abc" as unknown as number
@@ -208,6 +222,7 @@ describe("rateSong", () => {
 
         await expect(
             rateSong(
+                new Types.ObjectId().toString(),
                 new Types.ObjectId().toString(),
                 new Types.ObjectId().toString(),
                 rater._id.toString(),
@@ -225,6 +240,7 @@ describe("rateSong", () => {
         await expect(
             rateSong(
                 jukebox._id.toString(),
+                group._id.toString(),
                 new Types.ObjectId().toString(),
                 rater._id.toString(),
                 50
@@ -234,23 +250,55 @@ describe("rateSong", () => {
 
     it("throws ConflictError when rating own song", async () => {
         const submitter = await makeUser();
-        const { jukebox, songId } = await setupJukeboxWithSong(submitter._id);
+        const { group, jukebox, songId } = await setupJukeboxWithSong(submitter._id);
 
         await expect(
-            rateSong(jukebox._id.toString(), songId.toString(), submitter._id.toString(), 50)
+            rateSong(
+                jukebox._id.toString(),
+                group._id.toString(),
+                songId.toString(),
+                submitter._id.toString(),
+                50
+            )
         ).rejects.toThrow(ConflictError);
     });
 
     it("throws ConflictError when user already rated", async () => {
         const submitter = await makeUser();
         const rater = await makeUser();
-        const { jukebox, songId } = await setupJukeboxWithSong(submitter._id, undefined, [
+        const { group, jukebox, songId } = await setupJukeboxWithSong(submitter._id, undefined, [
             { userId: rater._id, rating: 60 },
         ]);
 
         await expect(
-            rateSong(jukebox._id.toString(), songId.toString(), rater._id.toString(), 50)
+            rateSong(
+                jukebox._id.toString(),
+                group._id.toString(),
+                songId.toString(),
+                rater._id.toString(),
+                50
+            )
         ).rejects.toThrow(ConflictError);
+    });
+
+    it("rejects a jukebox of another group", async () => {
+        const submitter = await makeUser();
+        const rater = await makeUser();
+        const { jukebox, songId } = await setupJukeboxWithSong(submitter._id);
+        const ownGroup = await makeGroup({ admin: rater._id });
+
+        await expect(
+            rateSong(
+                jukebox._id.toString(),
+                ownGroup._id.toString(),
+                songId.toString(),
+                rater._id.toString(),
+                50
+            )
+        ).rejects.toThrow(NotFoundError);
+
+        const reloaded = await Jukebox.findById(jukebox._id);
+        expect(reloaded?.songs[0].ratings).toHaveLength(0);
     });
 });
 

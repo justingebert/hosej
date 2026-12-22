@@ -170,6 +170,60 @@ describe("createQuestion", () => {
     });
 });
 
+describe("createQuestion images", () => {
+    async function create(data: { image?: string; options?: unknown[] }, group: { _id: unknown }) {
+        const user = await makeUser();
+        return createQuestion(String(group._id), user._id.toString(), {
+            category: "Daily",
+            questionType: data.options ? QuestionType.Image : QuestionType.Text,
+            question: "Test?",
+            submittedBy: user._id.toString(),
+            ...data,
+        });
+    }
+
+    it("accepts images stored under the group", async () => {
+        const user = await makeUser();
+        const group = await makeGroup({ admin: user._id });
+        const image = `${group._id}/question/q1/main`;
+        const options = [
+            { key: `${group._id}/question-option/q1/a`, url: "https://bucket.example.com/a" },
+            { key: `${group._id}/question-option/q1/b`, url: "https://bucket.example.com/b" },
+        ];
+
+        const result = await createQuestion(group._id.toString(), user._id.toString(), {
+            category: "Daily",
+            questionType: QuestionType.Image,
+            question: "Which one?",
+            submittedBy: user._id.toString(),
+            image,
+            options,
+        });
+
+        expect(result.image).toBe(image);
+        expect(result.options).toEqual(options);
+    });
+
+    it("rejects a main image stored under another group", async () => {
+        const group = await makeGroup();
+        await expect(
+            create({ image: `${new Types.ObjectId()}/question/q1/main` }, group)
+        ).rejects.toThrow(ValidationError);
+    });
+
+    it("rejects image options stored under another group", async () => {
+        const group = await makeGroup();
+        await expect(
+            create({ options: [{ key: `${new Types.ObjectId()}/question-option/q1/a` }] }, group)
+        ).rejects.toThrow(ValidationError);
+    });
+
+    it("rejects image options without a key", async () => {
+        const group = await makeGroup();
+        await expect(create({ options: ["just text"] }, group)).rejects.toThrow(ValidationError);
+    });
+});
+
 describe("createQuestionFromTemplate", () => {
     it("creates a question without awarding points", async () => {
         const admin = await makeUser();
@@ -300,6 +354,40 @@ describe("getQuestionById", () => {
         const result = await getQuestionById(group._id.toString(), q._id.toString());
 
         expect(result.imageUrl).toBe("https://fake-s3.example.com/group1/question/q1/image.jpg");
+    });
+});
+
+describe("voteOnQuestion with image options", () => {
+    async function setup() {
+        const user = await makeUser();
+        const group = await makeGroup({ admin: user._id });
+        const key = `${group._id}/question-option/q1/a`;
+        const q = await makeQuestion({
+            groupId: group._id,
+            questionType: QuestionType.Image,
+            options: [{ key }, { key: `${group._id}/question-option/q1/b` }],
+            active: true,
+        });
+        return { ids: [group._id, q._id, user._id].map(String) as [string, string, string], key };
+    }
+
+    it("accepts a vote for one of the options", async () => {
+        const { ids, key } = await setup();
+
+        await expect(voteOnQuestion(...ids, [key])).resolves.toEqual({ alreadyVoted: false });
+    });
+
+    // Results turn each voted key into a signed photo URL, so a free-text vote
+    // would open any photo in the bucket.
+    it("rejects a vote for an image that is not an option", async () => {
+        const { ids, key } = await setup();
+
+        await expect(
+            voteOnQuestion(...ids, [key, `${new Types.ObjectId()}/rally/r1/photo`])
+        ).rejects.toThrow(ValidationError);
+
+        const reloaded = await Question.findById(ids[1]);
+        expect(reloaded?.answers).toHaveLength(0);
     });
 });
 
@@ -754,11 +842,11 @@ describe("updateQuestionAttachments", () => {
         const q = await makeQuestion({ groupId: group._id });
 
         await updateQuestionAttachments(group._id.toString(), q._id.toString(), {
-            imageKey: "group1/question/q1/img.jpg",
+            imageKey: `${group._id}/question/q1/img`,
         });
 
         const reloaded = await Question.findById(q._id);
-        expect(reloaded?.image).toBe("group1/question/q1/img.jpg");
+        expect(reloaded?.image).toBe(`${group._id}/question/q1/img`);
     });
 
     it("attaches options to a question", async () => {
@@ -780,12 +868,12 @@ describe("updateQuestionAttachments", () => {
         const q = await makeQuestion({ groupId: group._id });
 
         await updateQuestionAttachments(group._id.toString(), q._id.toString(), {
-            imageKey: "group1/question/q1/img.jpg",
+            imageKey: `${group._id}/question/q1/img`,
             options: ["A", "B"],
         });
 
         const reloaded = await Question.findById(q._id);
-        expect(reloaded?.image).toBe("group1/question/q1/img.jpg");
+        expect(reloaded?.image).toBe(`${group._id}/question/q1/img`);
         expect(reloaded?.options).toEqual(["A", "B"]);
     });
 
@@ -815,9 +903,35 @@ describe("updateQuestionAttachments", () => {
 
         await expect(
             updateQuestionAttachments(group._id.toString(), new Types.ObjectId().toString(), {
-                imageKey: "group1/question/q1/img.jpg",
+                imageKey: `${group._id}/question/q1/img`,
             })
         ).rejects.toThrow(NotFoundError);
+    });
+
+    it("rejects an image stored under another group", async () => {
+        const group = await makeGroup();
+        const q = await makeQuestion({ groupId: group._id });
+
+        await expect(
+            updateQuestionAttachments(group._id.toString(), q._id.toString(), {
+                imageKey: `${new Types.ObjectId()}/question/q1/img`,
+            })
+        ).rejects.toThrow(ValidationError);
+    });
+
+    it("rejects image options stored under another group", async () => {
+        const group = await makeGroup();
+        const q = await makeQuestion({
+            groupId: group._id,
+            questionType: QuestionType.Image,
+            options: [{ key: `${group._id}/question-option/q1/a` }],
+        });
+
+        await expect(
+            updateQuestionAttachments(group._id.toString(), q._id.toString(), {
+                options: [{ key: `${new Types.ObjectId()}/question-option/q1/a` }],
+            })
+        ).rejects.toThrow(ValidationError);
     });
 });
 
