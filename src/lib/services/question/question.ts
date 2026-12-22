@@ -4,6 +4,7 @@ import User from "@/db/models/User";
 import { Types } from "mongoose";
 import { NotFoundError, ValidationError } from "@/lib/api/errorHandling";
 import { generateSignedUrl } from "@/lib/integrations/storage";
+import { assertImageKeyInFolder } from "@/lib/utils/imageKey";
 import { resolveAvatarUrl } from "@/lib/services/user/user";
 import { CREATED_QUESTION_POINTS, VOTED_QUESTION_POINTS } from "@/lib/utils/POINT_CONFIG";
 import { createChatForEntity } from "@/lib/services/chat";
@@ -72,6 +73,12 @@ async function resolveSignedImageOptions(options: unknown[]): Promise<unknown[]>
     );
 }
 
+function assertImageOptionsInGroup(options: unknown[], groupId: string): void {
+    for (const option of options) {
+        assertImageKeyInFolder((option as { key?: unknown } | null)?.key, groupId);
+    }
+}
+
 function getUserRating(rating: IQuestion["rating"], userId: string): UserRating {
     if (rating.good.some((id) => id.toString() === userId)) return "good";
     if (rating.ok.some((id) => id.toString() === userId)) return "ok";
@@ -105,6 +112,9 @@ export async function createQuestion(
     if (questionType === QuestionType.Rating && finalOptions.length === 0) {
         finalOptions = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
     }
+
+    if (image) assertImageKeyInFolder(image, groupId);
+    if (questionType === QuestionType.Image) assertImageOptionsInGroup(finalOptions, groupId);
 
     if (questionType === QuestionType.Pairing) {
         if (!pairing) {
@@ -297,6 +307,14 @@ export async function voteOnQuestion(
             if (new Set(usedValues).size !== usedValues.length) {
                 throw new ValidationError("In exclusive mode, each value can only be used once");
             }
+        }
+    }
+
+    // Results sign every voted key as a photo URL, so only real options may be stored.
+    if (question.questionType === QuestionType.Image) {
+        const optionKeys = (question.options as { key: string }[]).map((option) => option.key);
+        if (!(response as string[]).every((key) => optionKeys.includes(key))) {
+            throw new ValidationError("Vote must be one of the options");
         }
     }
 
@@ -524,9 +542,13 @@ export async function updateQuestionAttachments(
     if (!question) throw new NotFoundError("Question not found");
 
     if (data.imageKey) {
+        assertImageKeyInFolder(data.imageKey, groupId);
         question.image = data.imageKey;
     }
     if (data.options) {
+        if (question.questionType === QuestionType.Image) {
+            assertImageOptionsInGroup(data.options, groupId);
+        }
         question.options = data.options;
     }
 

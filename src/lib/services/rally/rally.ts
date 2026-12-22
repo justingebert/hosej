@@ -16,6 +16,7 @@ import {
     SUBMITTED_RALLY_POINTS,
     VOTED_RALLY_POINTS,
 } from "@/lib/utils/POINT_CONFIG";
+import { assertImageKeyInFolder } from "@/lib/utils/imageKey";
 import { RallyStatus } from "@/types/models/rally";
 import type { RallyDocument } from "@/types/models/rally";
 import { clearActivityForEntities, recordActivity } from "@/lib/services/activity";
@@ -322,7 +323,7 @@ export async function getSubmissions(
 ): Promise<Record<string, unknown>[]> {
     await isUserInGroup(userId, groupId);
 
-    const rally = await Rally.findById(rallyId);
+    const rally = await Rally.findOne({ groupId, _id: rallyId });
     if (!rally) throw new NotFoundError("Rally not found");
 
     // Look up avatars for everyone who submitted, in one query.
@@ -369,12 +370,13 @@ export async function addSubmission(
     if (!imageKey) {
         throw new ValidationError("imageKey is required");
     }
+    assertImageKeyInFolder(imageKey, groupId);
 
     const group = await Group.findById(groupId);
     const sendUser = await User.findById(userId);
     if (!group || !sendUser) throw new NotFoundError("Group or user not found");
 
-    const rally = await Rally.findById(rallyId);
+    const rally = await Rally.findOne({ groupId, _id: rallyId });
     if (!rally) throw new NotFoundError("Rally not found");
 
     if (rally.status !== RallyStatus.Submission) {

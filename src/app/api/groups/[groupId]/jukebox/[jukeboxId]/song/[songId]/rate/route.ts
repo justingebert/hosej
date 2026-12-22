@@ -22,7 +22,7 @@ export const POST = withAuthAndErrors(
 
         await isUserInGroup(userId, groupId);
 
-        const song = await rateSong(jukeboxId, songId, userId, rating);
+        const song = await rateSong(jukeboxId, groupId, songId, userId, rating);
 
         return NextResponse.json(
             { message: "Rating submitted successfully", data: song },

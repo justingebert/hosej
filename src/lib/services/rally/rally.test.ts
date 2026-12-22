@@ -400,6 +400,17 @@ describe("getSubmissions", () => {
             )
         ).rejects.toThrow(NotFoundError);
     });
+
+    it("does not reveal photos of another group's rally", async () => {
+        const user = await makeUser();
+        const ownGroup = await makeGroup({ admin: user._id });
+        const otherGroup = await makeGroup();
+        const rally = await makeRally({ groupId: otherGroup._id, status: RallyStatus.Voting });
+
+        await expect(
+            getSubmissions(user._id.toString(), ownGroup._id.toString(), rally._id.toString())
+        ).rejects.toThrow(NotFoundError);
+    });
 });
 
 describe("addSubmission", () => {
@@ -415,11 +426,11 @@ describe("addSubmission", () => {
             user._id.toString(),
             group._id.toString(),
             rally._id.toString(),
-            "group1/rally/r1/photo.jpg"
+            `${group._id}/rally/${rally._id}/photo`
         );
 
         expect(result.submissions).toHaveLength(1);
-        expect(result.submissions[0].imageKey).toBe("group1/rally/r1/photo.jpg");
+        expect(result.submissions[0].imageKey).toBe(`${group._id}/rally/${rally._id}/photo`);
 
         const reloadedGroup = await Group.findById(group._id);
         expect(reloadedGroup?.members[0].points).toBeGreaterThan(0);
@@ -451,7 +462,7 @@ describe("addSubmission", () => {
                 user._id.toString(),
                 group._id.toString(),
                 rally._id.toString(),
-                "group1/rally/r1/photo.jpg"
+                `${group._id}/rally/${rally._id}/photo`
             )
         ).rejects.toThrow(ValidationError);
     });
@@ -475,9 +486,44 @@ describe("addSubmission", () => {
                 user._id.toString(),
                 group._id.toString(),
                 rally._id.toString(),
-                "group1/rally/r1/new.jpg"
+                `${group._id}/rally/${rally._id}/new`
             )
         ).rejects.toThrow(ConflictError);
+    });
+
+    it("rejects a rally of another group", async () => {
+        const user = await makeUser();
+        const ownGroup = await makeGroup({ admin: user._id });
+        const otherGroup = await makeGroup();
+        const rally = await makeRally({ groupId: otherGroup._id, status: RallyStatus.Submission });
+
+        await expect(
+            addSubmission(
+                user._id.toString(),
+                ownGroup._id.toString(),
+                rally._id.toString(),
+                `${ownGroup._id}/rally/${rally._id}/photo`
+            )
+        ).rejects.toThrow(NotFoundError);
+
+        const reloaded = await Rally.findById(rally._id);
+        expect(reloaded?.submissions).toHaveLength(0);
+    });
+
+    it("rejects a photo stored under another group", async () => {
+        const user = await makeUser();
+        const group = await makeGroup({ admin: user._id });
+        const otherGroup = await makeGroup();
+        const rally = await makeRally({ groupId: group._id, status: RallyStatus.Submission });
+
+        await expect(
+            addSubmission(
+                user._id.toString(),
+                group._id.toString(),
+                rally._id.toString(),
+                `${otherGroup._id}/rally/${new Types.ObjectId()}/photo`
+            )
+        ).rejects.toThrow(ValidationError);
     });
 });
 

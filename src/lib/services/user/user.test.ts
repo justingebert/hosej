@@ -117,6 +117,52 @@ describe("updateUser", () => {
     });
 });
 
+describe("updateUser avatar", () => {
+    it("accepts the user's own uploaded avatar", async () => {
+        const user = await makeUser();
+        const avatar = `user/avatar/${user._id}/photo`;
+
+        const result = await updateUser(user._id.toString(), { avatar });
+
+        expect(result.avatar).toBe(avatar);
+    });
+
+    it("removes the avatar", async () => {
+        const user = await makeUser({ avatar: "old" });
+
+        const result = await updateUser(user._id.toString(), { avatar: null });
+
+        expect(result.avatar).toBeUndefined();
+    });
+
+    it("rejects a photo from a group", async () => {
+        const user = await makeUser();
+
+        await expect(
+            updateUser(user._id.toString(), { avatar: `${new Types.ObjectId()}/rally/r1/photo` })
+        ).rejects.toThrow(ValidationError);
+    });
+
+    it("rejects another user's avatar", async () => {
+        const user = await makeUser();
+        const other = await makeUser();
+
+        await expect(
+            updateUser(user._id.toString(), { avatar: `user/avatar/${other._id}/photo` })
+        ).rejects.toThrow(ValidationError);
+    });
+
+    it("rejects a path that climbs out of the user's folder", async () => {
+        const user = await makeUser();
+
+        await expect(
+            updateUser(user._id.toString(), {
+                avatar: `user/avatar/${user._id}/../../../secret/rally/r1/photo`,
+            })
+        ).rejects.toThrow(ValidationError);
+    });
+});
+
 describe("deleteUser", () => {
     it("anonymizes the user and removes them from remaining groups", async () => {
         const user = await makeUser({ username: "Alice" });

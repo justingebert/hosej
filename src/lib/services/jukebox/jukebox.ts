@@ -183,12 +183,18 @@ export async function addSong(
     return jukebox;
 }
 
-export async function rateSong(jukeboxId: string, songId: string, userId: string, rating: number) {
+export async function rateSong(
+    jukeboxId: string,
+    groupId: string,
+    songId: string,
+    userId: string,
+    rating: number
+) {
     if (typeof rating !== "number" || rating <= 0 || rating > 100) {
         throw new ValidationError("Rating must be a number between 1 and 100");
     }
 
-    const jukebox = await Jukebox.findById(jukeboxId);
+    const jukebox = await Jukebox.findOne({ _id: jukeboxId, groupId });
     if (!jukebox) {
         throw new NotFoundError("Jukebox not found");
     }
@@ -211,7 +217,7 @@ export async function rateSong(jukeboxId: string, songId: string, userId: string
     await jukebox.save();
 
     recordActivity({
-        groupId: jukebox.groupId.toString(),
+        groupId,
         actorUser: userId,
         type: ActivityType.JukeboxRated,
         feature: ActivityFeature.Jukebox,
