@@ -10,8 +10,8 @@ import { getInvitePreviewByCode } from "@/lib/services/group";
 // web join lives at /web/join/<code> so app-installed users don't bounce back into
 // the app. Public — whitelisted in proxy.ts.
 
-// TODO: point at the TestFlight public link during beta, App Store URL at launch.
-const GET_THE_APP_URL = "https://testflight.apple.com/";
+// TODO: swap the TestFlight public link for the App Store URL at launch.
+const GET_THE_APP_URL = "https://testflight.apple.com/join/KJwzSJKv";
 
 export default async function JoinLandingPage({ params }: { params: Promise<{ code: string }> }) {
     const { code } = await params;
