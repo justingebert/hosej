@@ -20,6 +20,7 @@ export {
     getAvailablePacks,
     getAllPacks,
     getGroupPacks,
+    getLatestPackId,
     updatePackStatus,
     updatePack,
     deletePack,

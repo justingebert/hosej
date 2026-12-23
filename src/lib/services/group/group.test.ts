@@ -3,6 +3,7 @@ import { Types } from "mongoose";
 
 vi.mock("@/lib/services/question", () => ({
     addTemplatePackToGroup: vi.fn().mockResolvedValue(undefined),
+    getLatestPackId: vi.fn(async (packId: string) => packId.replace("-v3-", "-v4-")),
     activateSmartQuestions: vi.fn().mockResolvedValue([]),
 }));
 vi.mock("../jukebox", () => ({ createGroupJukebox: vi.fn().mockResolvedValue(undefined) }));
@@ -138,7 +139,7 @@ describe("createGroup", () => {
         expect(activateSmartQuestions).toHaveBeenCalled();
     });
 
-    it("defaults language to 'de' and uses the German starter pack", async () => {
+    it("defaults language to 'de' and uses the latest German starter pack", async () => {
         const user = await makeUser();
 
         const result = await createGroup(user._id.toString(), "Test Group");
@@ -146,7 +147,7 @@ describe("createGroup", () => {
         expect(result.language).toBe("de");
         expect(addTemplatePackToGroup).toHaveBeenCalledWith(
             expect.anything(),
-            expect.stringMatching(/^starterpack-v3-de$/)
+            expect.stringMatching(/^starterpack-v4-de$/)
         );
     });
 
