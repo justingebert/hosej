@@ -9,6 +9,7 @@ import {
     getAvailablePacks,
     getAllPacks,
     getGroupPacks,
+    getLatestPackId,
     updatePackStatus,
     deletePack,
 } from "./template";
@@ -344,6 +345,93 @@ describe("getGroupPacks", () => {
         expect(starter?.added).toBe(true);
         expect(deep?.added).toBe(false);
         expect(legacy?.added).toBe(true);
+    });
+});
+
+describe("pack versions", () => {
+    const makePack = async (packId: string, status = QuestionPackStatus.Active) => {
+        await QuestionPack.create({ packId, name: packId.split("-")[0], status });
+        await QuestionTemplate.create({
+            packId,
+            category: "fun",
+            questionType: QuestionType.Text,
+            question: `Question of ${packId}?`,
+        });
+    };
+    const makeGroupWith = async (packs: string[]) => {
+        const admin = await makeUser();
+        const group = await makeGroup({ admin: admin._id });
+        group.features.questions.settings.packs = packs;
+        await group.save();
+        return group;
+    };
+    const listed = async (packs: string[]) => {
+        const group = await makeGroupWith(packs);
+        const result = await getGroupPacks(group._id.toString());
+        return result.map((p) => [p.packId, p.added]);
+    };
+
+    it("offers a new group only the latest version", async () => {
+        await makePack("travel-v2-de");
+        await makePack("travel-v10-de");
+        await makePack("travel-v1-de");
+
+        expect(await listed([])).toEqual([["travel-v10-de", false]]);
+    });
+
+    it("keeps a group on the version it has and doesn't offer newer ones", async () => {
+        await makePack("travel-v1-de", QuestionPackStatus.Deprecated);
+        await makePack("travel-v2-de");
+
+        expect(await listed(["travel-v1-de"])).toEqual([["travel-v1-de", true]]);
+    });
+
+    it("treats other languages and similar names as different packs", async () => {
+        await makePack("travel-v1-de");
+        await makePack("travel-v1-en");
+        await makePack("travelgames-v1-de");
+
+        const packs = await listed(["travel-v1-de"]);
+        expect(packs.map(([id]) => id).sort()).toEqual([
+            "travel-v1-de",
+            "travel-v1-en",
+            "travelgames-v1-de",
+        ]);
+    });
+
+    it("refuses to add a second version of a pack", async () => {
+        await makePack("travel-v1-de");
+        await makePack("travel-v2-de");
+        const group = await makeGroupWith(["travel-v1-de"]);
+
+        await expect(addTemplatePackToGroup(group._id, "travel-v2-de")).rejects.toThrow(
+            ConflictError
+        );
+        expect(await Question.countDocuments({ groupId: group._id })).toBe(0);
+    });
+
+    it("finds the latest active version", async () => {
+        await makePack("travel-v1-de");
+        await makePack("travel-v2-de");
+        await makePack("travel-v3-de", QuestionPackStatus.Archived);
+        await makePack("travel-v4-en");
+
+        expect(await getLatestPackId("travel-v1-de")).toBe("travel-v2-de");
+    });
+
+    it("throws NotFoundError when no version is active", async () => {
+        await expect(getLatestPackId("travel-v1-de")).rejects.toThrow(NotFoundError);
+    });
+
+    it("never changes a version after it was uploaded", async () => {
+        await makePack("travel-v1-de");
+
+        await expect(
+            createTemplatesFromArray("travel-v1-de", [
+                { category: "fun", questionType: QuestionType.Text, question: "Another?" },
+            ])
+        ).rejects.toThrow(ConflictError);
+        expect(await QuestionTemplate.countDocuments({ packId: "travel-v1-de" })).toBe(1);
     });
 });
 

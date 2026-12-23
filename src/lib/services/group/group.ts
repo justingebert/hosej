@@ -17,7 +17,11 @@ import type {
     UpdateGroupData,
 } from "@/types/models/group";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/lib/api/errorHandling";
-import { addTemplatePackToGroup, activateSmartQuestions } from "@/lib/services/question";
+import {
+    addTemplatePackToGroup,
+    activateSmartQuestions,
+    getLatestPackId,
+} from "@/lib/services/question";
 import { resolveAvatarUrl } from "@/lib/services/user/user";
 import { createGroupJukebox } from "../jukebox";
 import { activateCreatedRallies, activateRallies, createRally } from "../rally";
@@ -123,7 +127,8 @@ export async function createGroup(
     userAdmin.groups.push(newGroup._id);
     await userAdmin.save();
     //questions
-    await addTemplatePackToGroup(newGroup._id, STARTER_PACK_BY_LANGUAGE[language]);
+    const starterPack = await getLatestPackId(STARTER_PACK_BY_LANGUAGE[language]);
+    await addTemplatePackToGroup(newGroup._id, starterPack);
     await activateSmartQuestions(newGroup._id);
 
     //activate stating rally

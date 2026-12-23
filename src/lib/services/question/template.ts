@@ -14,6 +14,35 @@ import type { Types } from "mongoose";
 export { validateTemplates, formatValidationErrors } from "./validateTemplateQuestions";
 export type { TemplateInput, ValidationResult } from "./validateTemplateQuestions";
 
+// ─── Pack versions ──────────────────────────────────────────────────────────
+// A pack never changes once it's uploaded. An improved pack is uploaded as the
+// next version under the same name: "travel-v1-de" → "travel-v2-de". Groups get
+// the latest version when they add a pack, and stay on it.
+
+const VERSION = /-v(\d+)(?=-|$)/;
+const withoutVersion = (packId: string) => packId.replace(VERSION, "");
+const versionOf = (packId: string) => Number(packId.match(VERSION)?.[1] ?? 0);
+
+function latestVersions<T extends { packId: string }>(packs: T[]): T[] {
+    const latest = new Map<string, T>();
+    for (const pack of packs) {
+        const key = withoutVersion(pack.packId);
+        const current = latest.get(key);
+        if (!current || versionOf(pack.packId) > versionOf(current.packId)) latest.set(key, pack);
+    }
+    return [...latest.values()];
+}
+
+/** Takes the id of any version of a pack and returns the id of the latest active one. */
+export async function getLatestPackId(packId: string): Promise<string> {
+    const active = await getAvailablePacks();
+    const latest = latestVersions(active).find(
+        (pack) => withoutVersion(pack.packId) === withoutVersion(packId)
+    );
+    if (!latest) throw new NotFoundError(`No active version of pack "${packId}" found`);
+    return latest.packId;
+}
+
 // ─── Template CRUD ──────────────────────────────────────────────────────────
 
 export async function createTemplatesFromArray(
@@ -47,6 +76,10 @@ export async function createTemplatesFromArray(
             loaded: 0,
             errors: validationResult.errors,
         };
+    }
+
+    if (await QuestionTemplate.exists({ packId })) {
+        throw new ConflictError(`Pack "${packId}" already exists, upload the next version instead`);
     }
 
     // Build all documents upfront, then insert atomically
@@ -102,7 +135,7 @@ export async function addTemplatePackToGroup(
     }
 
     const existingPacks = group.features.questions.settings.packs || [];
-    if (existingPacks.includes(packId)) {
+    if (existingPacks.some((id) => withoutVersion(id) === withoutVersion(packId))) {
         throw new ConflictError(`Pack "${packId}" is already added to this group`);
     }
 
@@ -162,8 +195,8 @@ export async function getGroupPacks(
     const addedPacks = group.features.questions.settings.packs || [];
     const otherLanguages = GROUP_LANGUAGES.filter((l) => l !== group.language);
 
-    // Show active packs that aren't tagged with another language, plus any packs
-    // the group already has (even if deprecated/archived or cross-language).
+    // Active packs that aren't tagged with another language, plus any packs the
+    // group already has (even if deprecated/archived or cross-language).
     const visiblePacks = await QuestionPack.find({
         $or: [
             {
@@ -176,10 +209,15 @@ export async function getGroupPacks(
         .sort({ name: 1 })
         .lean();
 
-    return visiblePacks.map((pack) => ({
-        ...pack,
-        added: addedPacks.includes(pack.packId),
-    }));
+    const added = visiblePacks.filter((pack) => addedPacks.includes(pack.packId));
+    const addedNames = new Set(addedPacks.map(withoutVersion));
+    const addable = latestVersions(
+        visiblePacks.filter((pack) => !addedNames.has(withoutVersion(pack.packId)))
+    );
+
+    return visiblePacks
+        .filter((pack) => added.includes(pack) || addable.includes(pack))
+        .map((pack) => ({ ...pack, added: added.includes(pack) }));
 }
 
 // ─── Pack lifecycle ─────────────────────────────────────────────────────────
