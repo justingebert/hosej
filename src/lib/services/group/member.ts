@@ -78,8 +78,8 @@ export async function removeMember(
         (m: IGroup["members"][number]) => m.user.toString() !== memberId
     );
 
-    // Admin transfer if the leaving user is admin
-    if (group.admin.equals(user._id) && group.members.length > 0) {
+    // Admin transfer if the person being removed is the admin
+    if (group.admin.equals(member._id) && group.members.length > 0) {
         const newAdmin = group.members.sort(
             (a, b) => a?.joinedAt?.getTime() - b?.joinedAt?.getTime()
         )[0];
