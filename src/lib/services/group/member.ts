@@ -4,6 +4,7 @@ import type { Types } from "mongoose";
 import type { HydratedDocument } from "mongoose";
 import type { GroupDocument, IGroup, IGroupMember } from "@/types/models/group";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/api/errorHandling";
+import { deleteGroupContent } from "./content";
 import { isUserInGroup } from "./group";
 
 // ─── Members ─────────────────────────────────────────────────
@@ -92,6 +93,7 @@ export async function removeMember(
 
     if (group.members.length === 0) {
         await Group.findByIdAndDelete(groupId);
+        await deleteGroupContent(groupId);
         return { deleted: true };
     }
 

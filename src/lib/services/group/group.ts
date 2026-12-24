@@ -25,6 +25,7 @@ import {
 import { resolveAvatarUrl } from "@/lib/services/user/user";
 import { createGroupJukebox } from "../jukebox";
 import { activateCreatedRallies, activateRallies, createRally } from "../rally";
+import { deleteGroupContent } from "./content";
 
 /**
  * Enrich a list of group members with avatar/lastOnline pulled from the
@@ -240,11 +241,7 @@ export async function deleteGroup(userId: string, groupId: string): Promise<void
     await User.updateMany({ _id: { $in: memberUserIds } }, { $pull: { groups: groupId } });
 
     await Group.findByIdAndDelete(groupId);
-
-    await Chat.deleteMany({ group: groupId });
-    await Jukebox.deleteMany({ group: groupId });
-    await Question.deleteMany({ group: groupId });
-    await Rally.deleteMany({ group: groupId });
+    await deleteGroupContent(groupId);
 }
 
 // ─── Stats ───────────────────────────────────────────────────
