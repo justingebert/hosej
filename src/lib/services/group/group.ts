@@ -147,7 +147,12 @@ export async function createGroup(
 export async function getUserGroups(userId: string) {
     const user = await User.findById(userId).populate({ path: "groups", model: Group });
     if (!user) throw new NotFoundError("User not found");
-    return user.groups;
+
+    const groups = (user.groups as unknown as GroupDocument[]).map((g) => g.toObject());
+    // All groups at once, so the user lookup stays a single query.
+    const members = await enrichMembersWithUserData(groups.flatMap((g) => g.members));
+    let next = 0;
+    return groups.map((g) => ({ ...g, members: g.members.map(() => members[next++]) }));
 }
 
 /**
@@ -349,13 +354,27 @@ export async function getGroupStats(userId: string, groupId: string): Promise<Gr
         ]),
         Rally.countDocuments({ groupId, status: RallyStatus.Completed }),
         Rally.countDocuments({ groupId, status: RallyStatus.Created }),
-        // Rally wins: for each completed rally, find the submission with most votes
+        // Rally wins: only a clear first place counts, so no ties and no rallies without votes
         Rally.aggregate([
             { $match: { groupId: objectId, status: RallyStatus.Completed } },
             { $unwind: "$submissions" },
-            { $addFields: { voteCount: { $size: "$submissions.votes" } } },
-            { $sort: { _id: 1, voteCount: -1 } },
-            { $group: { _id: "$_id", winner: { $first: "$submissions" } } },
+            {
+                $group: {
+                    _id: { rally: "$_id", votes: { $size: "$submissions.votes" } },
+                    entries: { $sum: 1 },
+                    winner: { $first: "$submissions" },
+                },
+            },
+            { $sort: { "_id.votes": -1 } },
+            {
+                $group: {
+                    _id: "$_id.rally",
+                    votes: { $first: "$_id.votes" },
+                    entries: { $first: "$entries" },
+                    winner: { $first: "$winner" },
+                },
+            },
+            { $match: { votes: { $gt: 0 }, entries: 1 } },
             { $group: { _id: "$winner.userId", wins: { $sum: 1 } } },
             {
                 $lookup: {
