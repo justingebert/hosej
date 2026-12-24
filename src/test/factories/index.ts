@@ -133,3 +133,20 @@ export async function makeChat(overrides: ChatOverrides = {}) {
         messages: overrides.messages ?? [],
     });
 }
+
+/** One of everything a group owns: a question, a rally, a jukebox and a chat. */
+export async function makeGroupContent(groupId: Types.ObjectId) {
+    const question = await makeQuestion({ groupId });
+    await makeRally({ groupId });
+    await makeJukebox({ groupId });
+    await makeChat({ group: groupId, entity: question._id });
+}
+
+export async function countGroupContent(groupId: Types.ObjectId) {
+    return {
+        questions: await Question.countDocuments({ groupId }),
+        rallies: await Rally.countDocuments({ groupId }),
+        jukeboxes: await Jukebox.countDocuments({ groupId }),
+        chats: await Chat.countDocuments({ group: groupId }),
+    };
+}

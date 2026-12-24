@@ -2,7 +2,13 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import { Types } from "mongoose";
 
 import { setupTestDb, teardownTestDb, clearCollections } from "@/test/db";
-import { makeGroup, makeQuestion, makeUser } from "@/test/factories";
+import {
+    countGroupContent,
+    makeGroup,
+    makeGroupContent,
+    makeQuestion,
+    makeUser,
+} from "@/test/factories";
 import {
     getUserById,
     createDeviceUser,
@@ -256,6 +262,30 @@ describe("deleteUser", () => {
 
         expect((await User.findById(user._id))?.deletedAt).toBeInstanceOf(Date);
         expect(await Group.findById(group._id)).toBeNull();
+    });
+
+    it("deletes the content of solo groups and leaves other groups alone", async () => {
+        const user = await makeUser();
+        const members = [{ user: user._id, name: "u" }];
+        const group = await makeGroup({ admin: user._id, members });
+        const otherGroup = await makeGroup();
+        await makeGroupContent(group._id);
+        await makeGroupContent(otherGroup._id);
+
+        await deleteUser(user._id.toString());
+
+        expect(await countGroupContent(group._id)).toEqual({
+            questions: 0,
+            rallies: 0,
+            jukeboxes: 0,
+            chats: 0,
+        });
+        expect(await countGroupContent(otherGroup._id)).toEqual({
+            questions: 1,
+            rallies: 1,
+            jukeboxes: 1,
+            chats: 1,
+        });
     });
 
     it("throws NotFoundError when user not found", async () => {

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import { Types } from "mongoose";
 
 import { setupTestDb, teardownTestDb, clearCollections } from "@/test/db";
-import { makeUser, makeGroup } from "@/test/factories";
+import { makeUser, makeGroup, makeGroupContent, countGroupContent } from "@/test/factories";
 import { getGroupMembers, joinGroup, removeMember, addPointsToMember } from "./member";
 import Group from "@/db/models/Group";
 import User from "@/db/models/User";
@@ -217,6 +217,30 @@ describe("removeMember", () => {
 
         expect(result.deleted).toBe(true);
         expect(await Group.findById(group._id)).toBeNull();
+    });
+
+    it("deletes the group's content, and only that, when the last member leaves", async () => {
+        const user = await makeUser();
+        const members = [{ user: user._id, name: "u" }];
+        const group = await makeGroup({ admin: user._id, members });
+        const otherGroup = await makeGroup();
+        await makeGroupContent(group._id);
+        await makeGroupContent(otherGroup._id);
+
+        await removeMember(user._id.toString(), group._id.toString(), user._id.toString());
+
+        expect(await countGroupContent(group._id)).toEqual({
+            questions: 0,
+            rallies: 0,
+            jukeboxes: 0,
+            chats: 0,
+        });
+        expect(await countGroupContent(otherGroup._id)).toEqual({
+            questions: 1,
+            rallies: 1,
+            jukeboxes: 1,
+            chats: 1,
+        });
     });
 
     it("throws ForbiddenError when non-admin removes another member", async () => {

@@ -1,10 +1,6 @@
 import crypto from "crypto";
 import type { JWT } from "next-auth/jwt";
-import Chat from "@/db/models/Chat";
 import Group from "@/db/models/Group";
-import Jukebox from "@/db/models/Jukebox";
-import Question from "@/db/models/Question";
-import Rally from "@/db/models/Rally";
 import User from "@/db/models/User";
 import type { UserDocument, UserDTO } from "@/types/models/user";
 import type { UpdateUserData } from "@/types/models/user";
@@ -19,6 +15,7 @@ import {
     resolveMobileSession,
 } from "@/lib/services/user/mobileSession";
 import { hashDeviceId, isValidDeviceId, normalizeDeviceId } from "@/lib/auth/deviceCredential";
+import { deleteGroupContent } from "@/lib/services/group/content";
 import { deleteAllPushTokensForUser } from "@/lib/services/pushToken";
 import { assertImageKeyInFolder } from "@/lib/utils/imageKey";
 
@@ -292,10 +289,7 @@ export async function deleteUser(userId: string): Promise<void> {
         if (remainingMembers.length === 0) {
             deletedGroupIds.push(group._id);
             await Group.findByIdAndDelete(group._id);
-            await Chat.deleteMany({ group: group._id });
-            await Jukebox.deleteMany({ group: group._id });
-            await Question.deleteMany({ groupId: group._id });
-            await Rally.deleteMany({ groupId: group._id });
+            await deleteGroupContent(group._id);
             continue;
         }
 
