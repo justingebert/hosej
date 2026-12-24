@@ -89,6 +89,7 @@ export type RallyOverrides = Partial<{
     lengthInDays: number;
     createdBy: Types.ObjectId;
     startTime: Date | null;
+    submissions: unknown[];
 }>;
 
 export async function makeRally(overrides: RallyOverrides = {}) {

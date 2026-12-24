@@ -13,6 +13,11 @@ vi.mock("../rally", () => ({
     activateRallies: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock("@/lib/integrations/storage", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    generateSignedUrl: async (key: string) => ({ key, url: `https://signed.test/${key}` }),
+}));
+
 import { setupTestDb, teardownTestDb, clearCollections } from "@/test/db";
 import {
     makeUser,
@@ -188,6 +193,32 @@ describe("getUserGroups", () => {
 
         expect(result).toHaveLength(1);
         expect((result[0] as { _id: Types.ObjectId })._id.toString()).toBe(group._id.toString());
+    });
+
+    it("adds each member's profile picture", async () => {
+        const user = await makeUser({ avatar: "avatars/a.jpg" });
+        const friend = await makeUser();
+        const members = [
+            { user: user._id, name: "u" },
+            { user: friend._id, name: "f" },
+        ];
+        const first = await makeGroup({ admin: user._id, members });
+        const second = await makeGroup({ admin: friend._id, members: [...members].reverse() });
+        await User.findByIdAndUpdate(user._id, { groups: [first._id, second._id] });
+
+        const result = await getUserGroups(user._id.toString());
+
+        const pictures = result.map((g) => g.members.map((m) => [m.name, !!m.avatarUrl]));
+        expect(pictures).toEqual([
+            [
+                ["u", true],
+                ["f", false],
+            ],
+            [
+                ["f", false],
+                ["u", true],
+            ],
+        ]);
     });
 
     it("throws NotFoundError when user not found", async () => {
@@ -366,6 +397,37 @@ describe("getGroupStats", () => {
         expect(result.questionsLeftCount).toBe(1);
         expect(result.ralliesCompletedCount).toBe(1);
         expect(result.ralliesCreatedCount).toBe(1);
+    });
+
+    it("counts a rally win only when one photo has clearly the most votes", async () => {
+        const a = await makeUser({ username: "anna" });
+        const b = await makeUser({ username: "bo" });
+        const group = await makeGroup({
+            admin: a._id,
+            members: [
+                { user: a._id, name: "anna" },
+                { user: b._id, name: "bo" },
+            ],
+        });
+        const photo = (user: typeof a, votes: number) => ({
+            userId: user._id,
+            username: user.username,
+            imageKey: "rally/x.jpg",
+            time: new Date(),
+            votes: Array.from({ length: votes }, () => ({
+                user: new Types.ObjectId(),
+                time: new Date(),
+            })),
+        });
+        const completed = { groupId: group._id, status: RallyStatus.Completed };
+        await makeRally({ ...completed, submissions: [photo(a, 1), photo(b, 3)] });
+        await makeRally({ ...completed, submissions: [photo(a, 2), photo(b, 2)] });
+        await makeRally({ ...completed, submissions: [photo(a, 0), photo(b, 0)] });
+        await makeRally({ ...completed, submissions: [photo(a, 0)] });
+
+        const result = await getGroupStats(a._id.toString(), group._id.toString());
+
+        expect(result.rallyWins).toEqual([{ username: "bo", wins: 1 }]);
     });
 });
 
