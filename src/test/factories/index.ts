@@ -45,6 +45,7 @@ export type GroupOverrides = Partial<{
         points?: number;
         streak?: number;
         lastPointDate?: Date | null;
+        joinedAt?: Date;
     }>;
     features: Record<string, unknown>;
 }>;

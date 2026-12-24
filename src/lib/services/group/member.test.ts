@@ -127,6 +127,81 @@ describe("removeMember", () => {
         );
     });
 
+    describe("admin role", () => {
+        const JANUARY = new Date("2024-01-01T00:00:00.000Z");
+        const FEBRUARY = new Date("2024-02-01T00:00:00.000Z");
+        const MARCH = new Date("2024-03-01T00:00:00.000Z");
+
+        async function setupGroup(joined: { admin: Date; member: Date; other: Date }) {
+            const [admin, member, other] = [await makeUser(), await makeUser(), await makeUser()];
+            const group = await makeGroup({
+                admin: admin._id,
+                members: [
+                    { user: admin._id, name: "admin", joinedAt: joined.admin },
+                    { user: member._id, name: "member", joinedAt: joined.member },
+                    { user: other._id, name: "other", joinedAt: joined.other },
+                ],
+            });
+            return {
+                groupId: group._id.toString(),
+                adminId: admin._id.toString(),
+                memberId: member._id.toString(),
+                otherId: other._id.toString(),
+            };
+        }
+
+        const currentAdmin = async (groupId: string) =>
+            (await Group.findById(groupId))?.admin.toString();
+
+        it("stays with an admin who joined first and removes someone", async () => {
+            const { groupId, adminId, memberId } = await setupGroup({
+                admin: JANUARY,
+                member: FEBRUARY,
+                other: MARCH,
+            });
+
+            await removeMember(adminId, groupId, memberId);
+
+            expect(await currentAdmin(groupId)).toBe(adminId);
+        });
+
+        it("stays with an admin who removes someone although another member joined earlier", async () => {
+            const { groupId, adminId, memberId } = await setupGroup({
+                admin: MARCH,
+                member: FEBRUARY,
+                other: JANUARY,
+            });
+
+            await removeMember(adminId, groupId, memberId);
+
+            expect(await currentAdmin(groupId)).toBe(adminId);
+        });
+
+        it("goes to the earliest member when the admin leaves", async () => {
+            const { groupId, adminId, otherId } = await setupGroup({
+                admin: FEBRUARY,
+                member: MARCH,
+                other: JANUARY,
+            });
+
+            await removeMember(adminId, groupId, adminId);
+
+            expect(await currentAdmin(groupId)).toBe(otherId);
+        });
+
+        it("stays with the admin when a member leaves", async () => {
+            const { groupId, adminId, memberId } = await setupGroup({
+                admin: MARCH,
+                member: FEBRUARY,
+                other: JANUARY,
+            });
+
+            await removeMember(memberId, groupId, memberId);
+
+            expect(await currentAdmin(groupId)).toBe(adminId);
+        });
+    });
+
     it("deletes group when last member leaves", async () => {
         const user = await makeUser();
         const group = await makeGroup({
