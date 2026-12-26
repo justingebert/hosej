@@ -9,7 +9,13 @@ import { ReportStatus, ReportTargetType } from "@/types/models/report";
 
 vi.mock("@sentry/nextjs", () => ({ captureMessage: vi.fn() }));
 
-beforeAll(setupTestDb);
+beforeAll(async () => {
+    await setupTestDb();
+    // Dedup is enforced by the unique (reporter, targetType, targetId) index.
+    // autoIndex builds it in the background, so wait for it or the second
+    // createReport can land before the index exists.
+    await Report.init();
+});
 afterAll(teardownTestDb);
 beforeEach(clearCollections);
 
