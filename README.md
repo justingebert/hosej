@@ -51,11 +51,22 @@ HoseJ is a Next.js 16 App Router application. The UI is built with client compon
 npm install
 
 cp .env.example .env.local
-# Edit .env.local with your actual values
+# Fill in the empty values. Any text works for NEXTAUTH_SECRET, CRON_SECRET, AUTH_GOOGLE_*
+# and SPOTIFY_* (Google sign-in and song search then don't work), and {} for
+# FIREBASE_SERVICE_ACCOUNT.
+
+# Start MongoDB and the photo storage (needs Docker)
+docker compose up -d
+
+# Load the starter packs, creating a group needs them
+npm run db:seed
 
 # Run development server
 npm run dev
 ```
+
+If port 27017 or 9090 is taken, start with `MONGO_PORT=27018 STORAGE_PORT=9091 docker compose up -d`
+and change the addresses in `.env.local`. `docker compose down -v` deletes the local data.
 
 
 ---

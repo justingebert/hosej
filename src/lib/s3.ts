@@ -4,6 +4,9 @@ import { env } from "@/env";
 
 export const s3 = new S3Client({
     region: env.AWS_REGION,
+    // Only set for local development, where docker-compose.yml runs the storage. The
+    // SDK reads the address itself, but the bucket has to go in the path, not the host.
+    forcePathStyle: !!process.env.AWS_ENDPOINT_URL_S3,
 });
 
 export async function generateSignedUrl(s3Key: string, expiresIn: number = 180) {

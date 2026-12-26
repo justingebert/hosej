@@ -1,5 +1,4 @@
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
-import { S3Client } from "@aws-sdk/client-s3";
 import { v4 as uuidv4 } from "uuid";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
@@ -8,6 +7,7 @@ import { withAuthAndErrors } from "@/lib/api/withAuth";
 import { withRateLimit } from "@/lib/api/withRateLimit";
 import { uploadLimiter } from "@/lib/rateLimit";
 import { env } from "@/env";
+import { s3 } from "@/lib/s3";
 import { parseBody } from "@/lib/validation/parseBody";
 import { UploadImageSchema } from "@/lib/validation/uploadimage";
 import { ForbiddenError } from "@/lib/api/errorHandling";
@@ -30,9 +30,8 @@ export const POST = withAuthAndErrors(
             await isUserInGroup(userId, groupId);
         }
 
-        const client = new S3Client({ region: env.AWS_REGION });
         const key = `${groupId}/${entity}/${entityId}/${uuidv4()}`;
-        const { url, fields } = await createPresignedPost(client, {
+        const { url, fields } = await createPresignedPost(s3, {
             Bucket: env.AWS_BUCKET_NAME,
             Key: key,
             Conditions: [
