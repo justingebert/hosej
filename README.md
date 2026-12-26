@@ -68,6 +68,17 @@ npm run dev
 If port 27017 or 9090 is taken, start with `MONGO_PORT=27018 STORAGE_PORT=9091 docker compose up -d`
 and change the addresses in `.env.local`. `docker compose down -v` deletes the local data.
 
+### Real data (needs access to production)
+
+Put the live database into `.env.local` as a second, commented line `#MONGODB_URI=...`, and the
+real bucket into the `PROD_AWS_*` values. Then:
+
+```bash
+npm run db:backup     # save the live database to ../dbdumps
+npm run db:restore    # replace the local database with the newest one
+npm run photos:pull   # copy photos that are missing locally
+```
+
 
 ---
 
