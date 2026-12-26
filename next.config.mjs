@@ -57,7 +57,8 @@ export default withSentryConfig(
                     hostname: "i.scdn.co",
                 },
             ],
-            unoptimized: false,
+            // Local storage (docker-compose.yml) isn't in the list above.
+            unoptimized: !!process.env.AWS_ENDPOINT_URL_S3,
         },
         async headers() {
             return [

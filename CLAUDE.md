@@ -15,6 +15,8 @@ npm run lint             # ESLint check
 npm run lint:fix         # ESLint auto-fix
 npm run format           # Prettier format all files
 npm test                 # Run tests (vitest)
+docker compose up -d     # Local MongoDB + S3 stand-in (values in .env.example)
+npm run db:seed          # Load starter packs into the local database
 npx tsc --noEmit         # Type check without emitting
 ```
 

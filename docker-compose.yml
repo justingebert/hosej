@@ -1,0 +1,24 @@
+# Database and photo storage for local development: docker compose up -d
+services:
+    mongo:
+        image: mongo:8.0
+        ports:
+            - "127.0.0.1:${MONGO_PORT:-27017}:27017"
+        volumes:
+            - mongo:/data/db
+
+    # Stands in for S3. Not limited to 127.0.0.1, so a phone on the same Wi-Fi can load photos.
+    storage:
+        image: adobe/s3mock:5.2.3
+        environment:
+            COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: hosej-dev
+            COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /s3mockroot
+            COM_ADOBE_TESTING_S3MOCK_STORE_RETAIN_FILES_ON_EXIT: "true"
+        ports:
+            - "${STORAGE_PORT:-9090}:9090"
+        volumes:
+            - storage:/s3mockroot
+
+volumes:
+    mongo:
+    storage:
