@@ -28,8 +28,8 @@ if [[ ! -f "$ENV_FILE" ]]; then
 fi
 
 # Grab both URIs (active + commented) from .env.local
-ACTIVE_URI=$(grep -E '^MONGODB_URI=' "$ENV_FILE" | head -1 | sed 's/^MONGODB_URI=//' | tr -d '"' | tr -d "'")
-COMMENTED_URI=$(grep -E '^#\s*MONGODB_URI=' "$ENV_FILE" | head -1 | sed 's/^#\s*MONGODB_URI=//' | tr -d '"' | tr -d "'")
+ACTIVE_URI=$(grep -E '^MONGODB_URI=' "$ENV_FILE" | head -1 | sed 's/^MONGODB_URI=//' | tr -d '"' | tr -d "'" || true)
+COMMENTED_URI=$(grep -E '^#\s*MONGODB_URI=' "$ENV_FILE" | head -1 | sed 's/^#\s*MONGODB_URI=//' | tr -d '"' | tr -d "'" || true)
 
 # Classify which is prod (atlas) and which is local
 classify_uri() {

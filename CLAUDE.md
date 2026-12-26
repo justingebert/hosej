@@ -17,6 +17,7 @@ npm run format           # Prettier format all files
 npm test                 # Run tests (vitest)
 docker compose up -d     # Local MongoDB + S3 stand-in (values in .env.example)
 npm run db:seed          # Load starter packs into the local database
+npm run photos:pull      # Copy the real photos into the local storage
 npx tsc --noEmit         # Type check without emitting
 ```
 

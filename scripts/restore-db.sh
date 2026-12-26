@@ -19,8 +19,8 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
-ACTIVE_URI=$(grep -E '^MONGODB_URI=' "$ENV_FILE" | head -1 | sed 's/^MONGODB_URI=//' | tr -d '"' | tr -d "'")
-COMMENTED_URI=$(grep -E '^#\s*MONGODB_URI=' "$ENV_FILE" | head -1 | sed 's/^#\s*MONGODB_URI=//' | tr -d '"' | tr -d "'")
+ACTIVE_URI=$(grep -E '^MONGODB_URI=' "$ENV_FILE" | head -1 | sed 's/^MONGODB_URI=//' | tr -d '"' | tr -d "'" || true)
+COMMENTED_URI=$(grep -E '^#\s*MONGODB_URI=' "$ENV_FILE" | head -1 | sed 's/^#\s*MONGODB_URI=//' | tr -d '"' | tr -d "'" || true)
 
 classify_uri() {
   if [[ "$1" == *"mongodb+srv"* || "$1" == *"mongodb.net"* ]]; then

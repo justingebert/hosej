@@ -17,6 +17,7 @@
         "db:backup": "bash scripts/backup-db.sh",
         "db:restore": "bash scripts/restore-db.sh",
         "db:seed": "tsx --env-file=.env.local scripts/seed-dev.ts",
+        "photos:pull": "node --env-file=.env.local scripts/pull-photos.mjs",
         "cron:local": "bash scripts/cron-local.sh"
     },
     "dependencies": {
