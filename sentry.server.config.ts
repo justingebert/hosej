@@ -5,7 +5,13 @@
 import * as Sentry from "@sentry/nextjs";
 
 Sentry.init({
+    enabled: process.env.ENV !== "dev",
+
     dsn: "https://d78943b8a6fd6804ae653bda2318fe79@o4511224419057664.ingest.de.sentry.io/4511224421023824",
+
+    // API routes and the daily job catch their errors and log them, so nothing reaches
+    // Sentry by itself. This reports everything logged with console.error.
+    integrations: [Sentry.captureConsoleIntegration({ levels: ["error"] })],
 
     // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
     tracesSampleRate: 1,
