@@ -17,6 +17,7 @@ export const CreateQuestionSchema = z
         multiSelect: z.boolean().default(false),
         image: z.string().optional(),
         options: z.array(z.unknown()).optional(),
+        allowNewOptions: z.boolean().optional(),
         pairing: PairingConfigSchema.optional(),
     })
     .refine(
@@ -70,6 +71,7 @@ export const UpdateQuestionAttachmentsSchema = z.object({
 
 export const VoteOnQuestionSchema = z.object({
     response: z.unknown(),
+    newOption: z.string().trim().min(1).max(150).optional(),
 });
 
 export const RateQuestionSchema = z.object({

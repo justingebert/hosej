@@ -86,6 +86,24 @@ function getUserRating(rating: IQuestion["rating"], userId: string): UserRating 
     return null;
 }
 
+function canAddOptions(
+    question: Pick<IQuestion, "questionType" | "active" | "allowNewOptions" | "options">
+): boolean {
+    return (
+        question.questionType === QuestionType.Custom &&
+        question.active &&
+        (question.allowNewOptions ?? (question.options?.length ?? 0) > 2)
+    );
+}
+
+/** The option that is the same apart from case and outer spaces. Old ones may not be strings. */
+function findSameOption(options: unknown[] = [], wanted: string): string | undefined {
+    return options
+        .filter((option) => typeof option === "string")
+        .map((option) => option.trim())
+        .find((option) => option.toLowerCase() === wanted.toLowerCase());
+}
+
 // ─── Public API ─────────────────────────────────────────────────────────────
 
 export async function createQuestion(
@@ -99,11 +117,21 @@ export async function createQuestion(
         multiSelect?: boolean;
         image?: string;
         options?: unknown[];
+        allowNewOptions?: boolean;
         pairing?: IPairingConfig;
     }
 ): Promise<IQuestion> {
-    const { category, questionType, question, submittedBy, multiSelect, image, options, pairing } =
-        data;
+    const {
+        category,
+        questionType,
+        question,
+        submittedBy,
+        multiSelect,
+        image,
+        options,
+        allowNewOptions,
+        pairing,
+    } = data;
     if (!category || !questionType || !question || !submittedBy) {
         throw new ValidationError("Missing required fields");
     }
@@ -145,6 +173,7 @@ export async function createQuestion(
         multiSelect: multiSelect ?? false,
         image: image || "",
         options: finalOptions,
+        allowNewOptions: questionType === QuestionType.Custom ? allowNewOptions : undefined,
         pairing,
         submittedBy,
     });
@@ -225,6 +254,7 @@ export async function getActiveQuestions(
         ...q,
         userHasVoted: q.answers?.some((a) => a.user.toString() === userId) ?? false,
         userRating: getUserRating(q.rating, userId),
+        canAddOptions: canAddOptions(q),
     }));
 
     const questionsWithImages = await Promise.all(
@@ -270,7 +300,8 @@ export async function voteOnQuestion(
     groupId: string,
     questionId: string,
     userId: string,
-    rawResponse: unknown
+    rawResponse: unknown,
+    newOption?: string
 ): Promise<{ alreadyVoted: boolean }> {
     // Scoped to the group so a member of one group can't vote on another
     // group's question through their own group's URL.
@@ -278,7 +309,7 @@ export async function voteOnQuestion(
     if (!question) throw new NotFoundError("Question not found");
     if (!question.active) throw new ValidationError("Question is no longer active");
 
-    const response = parseVoteResponse(rawResponse, question.questionType);
+    let response = parseVoteResponse(rawResponse, question.questionType);
 
     const user = await User.findById(userId);
     if (!user) throw new NotFoundError("User not found");
@@ -318,11 +349,47 @@ export async function voteOnQuestion(
         }
     }
 
-    await Question.findByIdAndUpdate(
-        questionId,
-        { $push: { answers: { user: user._id, response, time: Date.now() } } },
-        { new: true, runValidators: true }
+    let addsOption = false;
+    if (newOption !== undefined) {
+        if (!canAddOptions(question)) {
+            throw new ValidationError("This question doesn't allow new answers");
+        }
+        const picked = response as string[];
+        if (!picked.includes(newOption)) {
+            throw new ValidationError("The new answer must be part of the vote");
+        }
+        // Someone was faster: a vote for theirs, in its spelling.
+        const same = findSameOption(question.options, newOption);
+        if (same !== undefined) {
+            response = [...new Set(picked.map((r) => (r === newOption ? same : r)))];
+        }
+        addsOption = same === undefined;
+    }
+
+    // Everything in one update, which only matches while what was checked above is
+    // still true. So nobody votes twice, and no option is added twice.
+    const saved = await Question.findOneAndUpdate(
+        {
+            _id: questionId,
+            groupId,
+            active: true,
+            "answers.user": { $ne: user._id },
+            // Without $eq, Mongoose turns an array into $in.
+            ...(addsOption && { options: { $eq: question.options } }),
+        },
+        {
+            $push: {
+                answers: { user: user._id, response, time: Date.now() },
+                ...(addsOption && {
+                    options: newOption,
+                    addedOptions: { user: user._id, option: newOption },
+                }),
+            },
+        },
+        { runValidators: true }
     );
+    // Something changed in between: look again, it finds out what.
+    if (!saved) return voteOnQuestion(groupId, questionId, userId, rawResponse, newOption);
 
     const group = await Group.findById(groupId);
     if (!group) throw new NotFoundError("Group not found");

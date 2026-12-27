@@ -20,8 +20,10 @@ import {
 } from "./question";
 import Question from "@/db/models/Question";
 import Chat from "@/db/models/Chat";
+import Group from "@/db/models/Group";
 import { resetStorageFake } from "@/test/fakes/storage";
 import { NotFoundError, ValidationError } from "@/lib/api/errorHandling";
+import { VOTED_QUESTION_POINTS } from "@/lib/utils/POINT_CONFIG";
 import { PairingKeySource, PairingMode, QuestionType } from "@/types/models/question";
 
 beforeAll(setupTestDb);
@@ -170,6 +172,38 @@ describe("createQuestion", () => {
     });
 });
 
+describe("createQuestion allowNewOptions", () => {
+    async function create(questionType: QuestionType, allowNewOptions?: boolean) {
+        const user = await makeUser();
+        const group = await makeGroup({
+            admin: user._id,
+            members: [{ user: user._id, name: "U" }],
+        });
+        const { _id } = await createQuestion(group._id.toString(), user._id.toString(), {
+            category: "general",
+            questionType,
+            question: "Test?",
+            submittedBy: user._id.toString(),
+            options: ["A", "B"],
+            allowNewOptions,
+        });
+        return Question.findById(_id).orFail();
+    }
+
+    it("stores what the writer chose, and nothing when they didn't", async () => {
+        expect((await create(QuestionType.Custom, true)).allowNewOptions).toBe(true);
+        expect((await create(QuestionType.Custom, false)).allowNewOptions).toBe(false);
+
+        const untouched = await create(QuestionType.Custom);
+        expect(untouched.allowNewOptions).toBeUndefined();
+        expect(untouched.addedOptions).toHaveLength(0);
+    });
+
+    it("ignores it for other types", async () => {
+        expect((await create(QuestionType.Users, true)).allowNewOptions).toBeUndefined();
+    });
+});
+
 describe("createQuestion images", () => {
     async function create(data: { image?: string; options?: unknown[] }, group: { _id: unknown }) {
         const user = await makeUser();
@@ -293,6 +327,34 @@ describe("getActiveQuestions", () => {
             userHasVoted: true,
             userRating: "good",
         });
+    });
+
+    it("says whether an answer can be added", async () => {
+        const user = await makeUser();
+        const group = await makeGroup({
+            admin: user._id,
+            members: [{ user: user._id, name: "U" }],
+        });
+        const canAdd = async (overrides: Parameters<typeof makeQuestion>[0]) => {
+            await Question.deleteMany({});
+            await makeQuestion({ groupId: group._id, active: true, used: true, ...overrides });
+            const { questions } = await getActiveQuestions(
+                group._id.toString(),
+                user._id.toString()
+            );
+            return questions[0].canAddOptions;
+        };
+
+        expect(await canAdd({ options: ["A", "B", "C"] })).toBe(true);
+        expect(await canAdd({ options: ["A", "B"] })).toBe(false);
+        expect(await canAdd({ options: ["A", "B"], allowNewOptions: true })).toBe(true);
+        expect(await canAdd({ options: ["A", "B", "C"], allowNewOptions: false })).toBe(false);
+        expect(await canAdd({ questionType: QuestionType.Users, options: ["A", "B", "C"] })).toBe(
+            false
+        );
+        expect(await canAdd({ questionType: QuestionType.Rating, allowNewOptions: true })).toBe(
+            false
+        );
     });
 
     it("calculates completion percentage", async () => {
@@ -599,6 +661,136 @@ describe("voteOnQuestion", () => {
                 Charlie: "Funny",
             })
         ).rejects.toThrow(ValidationError);
+    });
+});
+
+describe("voteOnQuestion with a new option", () => {
+    async function setup(overrides: Parameters<typeof makeQuestion>[0] = {}) {
+        const users = await Promise.all([makeUser(), makeUser(), makeUser()]);
+        const group = await makeGroup({
+            admin: users[0]._id,
+            members: users.map((user) => ({ user: user._id, name: "U", points: 0 })),
+        });
+        const q = await makeQuestion({
+            groupId: group._id,
+            options: ["Tea", "Milk ", "Water"],
+            active: true,
+            ...overrides,
+        });
+        const [ada, bo, cy] = users.map((user) => user._id.toString());
+        return {
+            ada,
+            bo,
+            cy,
+            vote: (userId: string, response: unknown, newOption?: string) =>
+                voteOnQuestion(group._id.toString(), q._id.toString(), userId, response, newOption),
+            reload: () => Question.findById(q._id).orFail(),
+            points: async () =>
+                (await Group.findById(group._id).orFail()).members.map(({ points }) => points),
+        };
+    }
+    const responses = (q: { answers: { response: unknown }[] }) =>
+        q.answers.map(({ response }) => response);
+
+    it("saves the vote, the option and who added it", async () => {
+        const { ada, vote, reload, points } = await setup();
+
+        await expect(vote(ada, ["Juice"], "Juice")).resolves.toEqual({ alreadyVoted: false });
+
+        const q = await reload();
+        expect(q.options).toEqual(["Tea", "Milk ", "Water", "Juice"]);
+        expect(responses(q)).toEqual([["Juice"]]);
+        expect(q.toObject().addedOptions).toEqual([
+            { user: new Types.ObjectId(ada), option: "Juice" },
+        ]);
+        expect(await points()).toEqual([VOTED_QUESTION_POINTS, 0, 0]);
+    });
+
+    it("counts for the existing option when it is the same", async () => {
+        const { ada, bo, vote, reload } = await setup({ multiSelect: true });
+
+        await vote(ada, ["tea"], "tea");
+        await vote(bo, ["MILK", "Milk", "Water"], "MILK");
+
+        const q = await reload();
+        expect(q.options).toHaveLength(3);
+        expect(q.addedOptions).toHaveLength(0);
+        expect(responses(q)).toEqual([["Tea"], ["Milk", "Water"]]);
+    });
+
+    it("refuses it where the question doesn't allow it", async () => {
+        for (const overrides of [
+            { options: ["A", "B"] },
+            { allowNewOptions: false },
+            { questionType: QuestionType.Users },
+            { questionType: QuestionType.Text, allowNewOptions: true },
+        ]) {
+            const { ada, vote, reload, points } = await setup(overrides);
+            await expect(vote(ada, ["Juice"], "Juice")).rejects.toThrow(ValidationError);
+            expect((await reload()).answers).toHaveLength(0);
+            expect(await points()).toEqual([0, 0, 0]);
+        }
+    });
+
+    it("refuses it when it is not part of the vote", async () => {
+        const { ada, vote, reload } = await setup();
+
+        await expect(vote(ada, ["Tea"], "Juice")).rejects.toThrow(ValidationError);
+        expect((await reload()).options).toHaveLength(3);
+    });
+
+    it("adds nothing for someone who already voted", async () => {
+        const { ada, vote, reload } = await setup();
+        await vote(ada, ["Tea"]);
+
+        await expect(vote(ada, ["Juice"], "Juice")).resolves.toEqual({ alreadyVoted: true });
+        expect((await reload()).options).toHaveLength(3);
+    });
+
+    it("copes with old options that are not strings", async () => {
+        const options = [{ name: "Tea" }, null, 3, "Water"];
+        const { ada, vote, reload } = await setup({ options });
+
+        await vote(ada, ["Tea"], "Tea");
+
+        expect((await reload()).options).toEqual([...options, "Tea"]);
+    });
+
+    it("adds the same option only once when two people send it together", async () => {
+        const { ada, bo, vote, reload } = await setup();
+
+        await Promise.all([vote(ada, ["Juice"], "Juice"), vote(bo, ["juice"], "juice")]);
+
+        const q = await reload();
+        expect(q.options).toHaveLength(4);
+        expect(q.addedOptions).toHaveLength(1);
+        expect(responses(q)).toEqual([[q.options?.[3]], [q.options?.[3]]]);
+    });
+
+    it("keeps different options sent together", async () => {
+        const { ada, bo, cy, vote, reload } = await setup();
+
+        await Promise.all([
+            vote(ada, ["Juice"], "Juice"),
+            vote(bo, ["Beer"], "Beer"),
+            vote(cy, ["Wine"], "Wine"),
+        ]);
+
+        const q = await reload();
+        expect(q.answers).toHaveLength(3);
+        expect([...(q.options as string[])].sort()).toEqual(
+            ["Beer", "Juice", "Milk ", "Tea", "Water", "Wine"].sort()
+        );
+    });
+
+    it("saves one vote and gives points once when the same person sends two together", async () => {
+        const { ada, vote, reload, points } = await setup();
+
+        const results = await Promise.all([vote(ada, ["Tea"]), vote(ada, ["Juice"], "Juice")]);
+
+        expect(results.filter(({ alreadyVoted }) => alreadyVoted)).toHaveLength(1);
+        expect((await reload()).answers).toHaveLength(1);
+        expect(await points()).toEqual([VOTED_QUESTION_POINTS, 0, 0]);
     });
 });
 

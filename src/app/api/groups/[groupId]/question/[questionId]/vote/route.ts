@@ -19,8 +19,14 @@ export const POST = withAuthAndErrors(
             const { groupId, questionId } = params;
             await isUserInGroup(userId, groupId);
 
-            const { response } = await parseBody(req, VoteOnQuestionSchema);
-            const { alreadyVoted } = await voteOnQuestion(groupId, questionId, userId, response);
+            const { response, newOption } = await parseBody(req, VoteOnQuestionSchema);
+            const { alreadyVoted } = await voteOnQuestion(
+                groupId,
+                questionId,
+                userId,
+                response,
+                newOption
+            );
 
             if (alreadyVoted) {
                 return NextResponse.json({ message: "You have already voted" }, { status: 409 });

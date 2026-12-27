@@ -15,6 +15,7 @@ function makeQuestion(
         questionType: QuestionType.Custom,
         multiSelect: false,
         question: "Q",
+        addedOptions: [],
         answers: [],
         rating: { good: [], ok: [], bad: [] },
         used: true,
@@ -22,6 +23,7 @@ function makeQuestion(
         createdAt: new Date(0).toISOString(),
         userHasVoted: false,
         userRating: null,
+        canAddOptions: false,
         ...rest,
     };
 }
