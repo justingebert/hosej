@@ -37,6 +37,10 @@ export interface IQuestion {
     multiSelect: boolean;
 
     options?: unknown[];
+    /** Voters can add an answer. Not set: allowed with more than two. */
+    allowNewOptions?: boolean;
+    /** Options that voters added, they are in `options` too. */
+    addedOptions: IAddedOption[];
     answers: IAnswer[];
     rating: {
         good: Types.ObjectId[];
@@ -62,6 +66,11 @@ export interface IAnswer {
     user: Types.ObjectId;
     response: string | string[] | Record<string, string>;
     time: Date;
+}
+
+export interface IAddedOption {
+    user: Types.ObjectId;
+    option: string;
 }
 
 export interface IResultUser {
@@ -96,6 +105,7 @@ export type QuestionOptionDTO = string | SignedUrlDTO;
 export type QuestionWithUserStateDTO = Omit<QuestionDTO, "options"> & {
     options?: QuestionOptionDTO[];
     userHasVoted: boolean;
+    canAddOptions: boolean;
     userRating: UserRating;
 };
 

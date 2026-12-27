@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import type { IAnswer, IQuestion } from "@/types/models/question";
+import type { IAddedOption, IAnswer, IQuestion } from "@/types/models/question";
 import { PairingKeySource, PairingMode, QuestionType } from "@/types/models/question";
 
 const pairingSchema = new mongoose.Schema(
@@ -18,6 +18,14 @@ const answerSchema = new mongoose.Schema<IAnswer>({
     time: { type: Date, default: Date.now },
 });
 
+const addedOptionSchema = new mongoose.Schema<IAddedOption>(
+    {
+        user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+        option: { type: String, required: true },
+    },
+    { _id: false }
+);
+
 const questionSchema = new mongoose.Schema<IQuestion>({
     groupId: {
         type: mongoose.Schema.Types.ObjectId,
@@ -34,6 +42,8 @@ const questionSchema = new mongoose.Schema<IQuestion>({
     image: { type: String, required: false },
     multiSelect: { type: Boolean, default: false },
     options: { type: mongoose.Schema.Types.Mixed, required: false },
+    allowNewOptions: { type: Boolean },
+    addedOptions: [addedOptionSchema],
     answers: [answerSchema],
     rating: {
         good: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],

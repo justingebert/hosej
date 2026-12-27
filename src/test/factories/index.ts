@@ -70,6 +70,7 @@ export type QuestionOverrides = Partial<{
     used: boolean;
     submittedBy: Types.ObjectId;
     multiSelect: boolean;
+    allowNewOptions: boolean;
     category: string;
 }>;
 
