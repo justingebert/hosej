@@ -6,30 +6,31 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FeatureSettingsAccordionSimple } from "@/app/groups/[groupId]/(pages)/settings/_components/FeatureSettingsAccordionSimple";
 import { JukeboxSettings } from "@/app/groups/[groupId]/(pages)/settings/_components/JukeboxSettings";
 import { QuestionSettings } from "@/app/groups/[groupId]/(pages)/settings/_components/QuestionSettings";
-import { RallySettings } from "@/app/groups/[groupId]/(pages)/settings/_components/RallySettings";
+import {
+    RallySettings,
+    rallyRhythm,
+} from "@/app/groups/[groupId]/(pages)/settings/_components/RallySettings";
 import type { GroupDTO } from "@/types/models/group";
 
 export function GroupFeatureSettingsCard({
     groupId,
     features,
     onQuestionCountChange,
-    onRallyCountChange,
-    onRallyGapDaysChange,
+    onRallyEveryDaysChange,
     onJukeboxConcurrentChange,
     onJukeboxActivationDaysChange,
 }: {
     groupId: string;
     features: GroupDTO["features"];
     onQuestionCountChange: (value: number) => void;
-    onRallyCountChange: (value: number) => void;
-    onRallyGapDaysChange: (value: number) => void;
+    onRallyEveryDaysChange: (value: number | null) => void;
     onJukeboxConcurrentChange: (value: string[]) => void;
     onJukeboxActivationDaysChange: (value: number[]) => void;
 }) {
     const { questions, rallies, jukebox } = features;
 
     const questionSummary = `${questions.settings.questionCount}/day`;
-    const rallySummary = `${rallies.settings.rallyCount} at once • every ${rallies.settings.rallyGapDays}d`;
+    const rallySummary = rallyRhythm(rallies.settings.everyDays);
     const jukeboxSummary = buildJukeboxSummary(
         jukebox.settings.concurrent.length,
         jukebox.settings.activationDays.length
@@ -63,10 +64,8 @@ export function GroupFeatureSettingsCard({
                         summary={rallySummary}
                     >
                         <RallySettings
-                            rallyCount={rallies.settings.rallyCount}
-                            rallyGapDays={rallies.settings.rallyGapDays}
-                            onRallyCountChange={onRallyCountChange}
-                            onRallyGapDaysChange={onRallyGapDaysChange}
+                            everyDays={rallies.settings.everyDays}
+                            onEveryDaysChange={onRallyEveryDaysChange}
                         />
                     </FeatureSettingsAccordionSimple>
 

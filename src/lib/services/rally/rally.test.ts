@@ -26,6 +26,7 @@ import {
     ValidationError,
 } from "@/lib/api/errorHandling";
 import { RallyStatus } from "@/types/models/rally";
+import { NotificationEvent } from "@/lib/notifications/templates";
 
 beforeAll(setupTestDb);
 afterAll(teardownTestDb);
@@ -80,6 +81,23 @@ describe("getActiveRallies", () => {
         expect(getPushCalls()).toHaveLength(0);
     });
 
+    it("says what comes next only when none is running", async () => {
+        const user = await makeUser();
+        const group = await makeGroup({
+            admin: user._id,
+            features: { rallies: { settings: { everyDays: null } } },
+        });
+        const next = async () =>
+            (await getActiveRallies(user._id.toString(), group._id.toString())).next;
+
+        await makeRally({ groupId: group._id, status: RallyStatus.Results });
+        expect(await next()).toBeNull();
+        await makeRally({ groupId: group._id });
+        expect(await next()).toEqual({ startsAt: null });
+        await makeRally({ groupId: group._id, status: RallyStatus.Submission });
+        expect(await next()).toBeNull();
+    });
+
     it("throws when group doesn't exist", async () => {
         const user = await makeUser();
 
@@ -90,118 +108,169 @@ describe("getActiveRallies", () => {
 });
 
 describe("processRallyStateTransitions", () => {
+    // The job starts any time between 4:00 and 4:59 UTC.
+    const night = (day: number, minute = 0) => new Date(Date.UTC(2027, 0, day, 4, minute));
+    const statusOf = async (rally: { _id: unknown }) => (await Rally.findById(rally._id))?.status;
+    const events = () => getPushCalls().map(({ event }) => event);
+
+    async function groupWith(everyDays: number | null) {
+        const user = await makeUser();
+        const other = await makeUser();
+        const group = await makeGroup({
+            admin: user._id,
+            members: [
+                { user: user._id, name: "U" },
+                { user: other._id, name: "O" },
+            ],
+            features: { rallies: { settings: { everyDays } } },
+        });
+        const run = (now: Date) => processRallyStateTransitions(group._id.toString(), now);
+        const photo = { userId: other._id, imageKey: "k", votes: [] };
+        return { group, run, photo };
+    }
+
     it("silently returns when group not found", async () => {
         await expect(
             processRallyStateTransitions(new Types.ObjectId().toString())
         ).resolves.toBeUndefined();
     });
 
-    it("silently returns when no processable rallies", async () => {
-        const user = await makeUser();
-        const group = await makeGroup({ admin: user._id });
-
-        await expect(processRallyStateTransitions(group._id.toString())).resolves.toBeUndefined();
+    it("does nothing when nothing is waiting or running", async () => {
+        const { run } = await groupWith(7);
+        await run(night(1));
         expect(getPushCalls()).toHaveLength(0);
     });
 
-    it("transitions scheduled → submission when start time arrives", async () => {
-        const user = await makeUser();
-        const group = await makeGroup({ admin: user._id });
-        const rally = await makeRally({
-            groupId: group._id,
-            status: RallyStatus.Scheduled,
-            startTime: new Date(Date.now() - 1000),
-        });
-        rally.submissionEnd = new Date(Date.now() + 86400000);
-        await rally.save();
+    it("runs a Rally from the first photo to the next Rally, one night at a time", async () => {
+        const { group, run, photo } = await groupWith(7);
+        const first = await makeRally({ groupId: group._id, lengthInDays: 3 });
+        const second = await makeRally({ groupId: group._id, lengthInDays: 3 });
 
-        await processRallyStateTransitions(group._id.toString());
+        await run(night(1, 50));
+        expect(await statusOf(first)).toBe(RallyStatus.Submission);
+        expect(await statusOf(second)).toBe(RallyStatus.Created);
+        await Rally.updateOne({ _id: first._id }, { submissions: [photo] });
 
-        const reloaded = await Rally.findById(rally._id);
-        expect(reloaded?.status).toBe(RallyStatus.Submission);
+        await run(night(3, 59));
+        expect(await statusOf(first)).toBe(RallyStatus.Submission);
 
-        const pushes = getPushCalls();
-        expect(pushes.length).toBeGreaterThan(0);
+        // Earlier in the hour than when it started, and still on time.
+        await run(night(4, 5));
+        expect(await statusOf(first)).toBe(RallyStatus.Voting);
+
+        await run(night(5, 1));
+        expect(await statusOf(first)).toBe(RallyStatus.Results);
+
+        // Stays until the next one starts, a week after this one did.
+        await run(night(7, 59));
+        expect(await statusOf(first)).toBe(RallyStatus.Results);
+        await run(night(8, 2));
+        expect(await statusOf(first)).toBe(RallyStatus.Completed);
+        expect(await statusOf(second)).toBe(RallyStatus.Submission);
+
+        expect(events()).toEqual([
+            NotificationEvent.RallyStarted,
+            NotificationEvent.RallyVoting,
+            NotificationEvent.RallyResults,
+            NotificationEvent.RallyStarted,
+        ]);
     });
 
-    it("does not transition scheduled rally before start time", async () => {
-        const user = await makeUser();
-        const group = await makeGroup({ admin: user._id });
-        const rally = await makeRally({
-            groupId: group._id,
-            status: RallyStatus.Scheduled,
-            startTime: new Date(Date.now() + 86400000),
-        });
-
-        await processRallyStateTransitions(group._id.toString());
-
-        const reloaded = await Rally.findById(rally._id);
-        expect(reloaded?.status).toBe(RallyStatus.Scheduled);
-    });
-
-    it("transitions submission → voting when submissionEnd passes", async () => {
-        const user = await makeUser();
-        const group = await makeGroup({ admin: user._id });
+    it("changes nothing when the job runs twice in one night", async () => {
+        const { group, run, photo } = await groupWith(7);
         const rally = await makeRally({
             groupId: group._id,
             status: RallyStatus.Submission,
+            startTime: night(1),
+            submissions: [photo],
         });
-        rally.submissionEnd = new Date(Date.now() - 1000);
-        await rally.save();
+        await Rally.updateOne({ _id: rally._id }, { submissionEnd: night(4) });
 
-        await processRallyStateTransitions(group._id.toString());
+        await run(night(4, 1));
+        await run(night(4, 30));
 
-        const reloaded = await Rally.findById(rally._id);
-        expect(reloaded?.status).toBe(RallyStatus.Voting);
-        expect(reloaded?.votingEnd).toBeInstanceOf(Date);
-
-        const pushes = getPushCalls();
-        expect(pushes.length).toBeGreaterThan(0);
+        expect(await statusOf(rally)).toBe(RallyStatus.Voting);
+        expect(events()).toEqual([NotificationEvent.RallyVoting]);
     });
 
-    it("transitions voting → results when votingEnd passes", async () => {
-        const user = await makeUser();
-        const group = await makeGroup({ admin: user._id });
-        const rally = await makeRally({
+    it("shows the winner for a day before the next one starts", async () => {
+        const { group, run, photo } = await groupWith(7);
+        // Ten days for photos: the next one was already due while it ran.
+        const long = await makeRally({
             groupId: group._id,
             status: RallyStatus.Voting,
+            startTime: night(1),
+            submissions: [photo],
         });
-        rally.votingEnd = new Date(Date.now() - 1000);
-        await rally.save();
+        await Rally.updateOne({ _id: long._id }, { votingEnd: night(12) });
+        const next = await makeRally({ groupId: group._id });
 
-        await processRallyStateTransitions(group._id.toString());
+        await run(night(12));
+        expect(await statusOf(long)).toBe(RallyStatus.Results);
+        expect(await statusOf(next)).toBe(RallyStatus.Created);
 
-        const reloaded = await Rally.findById(rally._id);
-        expect(reloaded?.status).toBe(RallyStatus.Results);
-        expect(reloaded?.resultsEnd).toBeInstanceOf(Date);
-
-        const pushes = getPushCalls();
-        expect(pushes.length).toBeGreaterThan(0);
+        await run(night(13));
+        expect(await statusOf(long)).toBe(RallyStatus.Completed);
+        expect(await statusOf(next)).toBe(RallyStatus.Submission);
     });
 
-    it("transitions results → completed and activates next rally", async () => {
-        const user = await makeUser();
-        const group = await makeGroup({ admin: user._id });
+    it("skips the vote when no photos came in", async () => {
+        const { group, run } = await groupWith(7);
         const rally = await makeRally({
             groupId: group._id,
-            status: RallyStatus.Results,
+            status: RallyStatus.Submission,
+            startTime: night(1),
         });
-        rally.resultsEnd = new Date(Date.now() - 1000);
-        await rally.save();
-        const nextRally = await makeRally({
+        await Rally.updateOne({ _id: rally._id }, { submissionEnd: night(4) });
+
+        await run(night(4));
+
+        expect(await statusOf(rally)).toBe(RallyStatus.Results);
+        expect(getPushCalls()).toHaveLength(0);
+    });
+
+    it("starts none by itself when the group starts them by hand", async () => {
+        const { group, run } = await groupWith(null);
+        const rally = await makeRally({ groupId: group._id });
+        await run(night(1));
+        expect(await statusOf(rally)).toBe(RallyStatus.Created);
+    });
+
+    it("starts a Rally on its day, even next to another one or by hand", async () => {
+        const { group, run } = await groupWith(null);
+        const running = await makeRally({
             groupId: group._id,
-            status: RallyStatus.Created,
-            startTime: null,
+            status: RallyStatus.Submission,
+            startTime: night(1),
         });
+        await Rally.updateOne({ _id: running._id }, { submissionEnd: night(9) });
+        const dated = await makeRally({ groupId: group._id });
+        await Rally.updateOne({ _id: dated._id }, { startOn: new Date("2027-01-05") });
 
-        await processRallyStateTransitions(group._id.toString());
+        await run(night(4));
+        expect(await statusOf(dated)).toBe(RallyStatus.Created);
+        await run(night(5));
+        expect(await statusOf(dated)).toBe(RallyStatus.Submission);
+        expect(await statusOf(running)).toBe(RallyStatus.Submission);
+    });
 
-        const reloadedCurrent = await Rally.findById(rally._id);
-        const reloadedNext = await Rally.findById(nextRally._id);
-        expect(reloadedCurrent?.status).toBe(RallyStatus.Completed);
-        expect(reloadedNext?.status).toBe(RallyStatus.Scheduled);
-        expect(reloadedNext?.startTime).toBeInstanceOf(Date);
-        expect(reloadedNext?.submissionEnd).toBeInstanceOf(Date);
+    it("never starts a dated Rally early", async () => {
+        const { group, run } = await groupWith(7);
+        const dated = await makeRally({ groupId: group._id });
+        await Rally.updateOne({ _id: dated._id }, { startOn: new Date("2027-12-24") });
+        await run(night(5));
+        expect(await statusOf(dated)).toBe(RallyStatus.Created);
+    });
+
+    it("still starts Rallies that were scheduled before the break was gone", async () => {
+        const { group, run } = await groupWith(14);
+        const old = await makeRally({
+            groupId: group._id,
+            status: RallyStatus.Scheduled,
+            startTime: night(20),
+        });
+        await run(night(5));
+        expect(await statusOf(old)).toBe(RallyStatus.Submission);
     });
 });
 
@@ -274,7 +343,7 @@ describe("createRallyByUser", () => {
 });
 
 describe("activateRallies", () => {
-    it("activates pending rallies up to the configured count", async () => {
+    it("starts the oldest one that waits", async () => {
         const admin = await makeUser();
         const group = await makeGroup({
             admin: admin._id,
@@ -291,7 +360,7 @@ describe("activateRallies", () => {
         expect(result.rallies).toHaveLength(1);
     });
 
-    it("returns already active rallies when at limit", async () => {
+    it("starts none while one is running", async () => {
         const admin = await makeUser();
         const group = await makeGroup({
             admin: admin._id,
@@ -327,6 +396,46 @@ describe("activateRallies", () => {
         expect(result.rallies).toHaveLength(1);
         const reloaded = await Rally.findById(pending._id);
         expect(reloaded?.status).toBe(RallyStatus.Submission);
+    });
+
+    it("tells everyone but the person who started it, and gives them full days", async () => {
+        const admin = await makeUser();
+        const member = await makeUser();
+        const group = await makeGroup({
+            admin: admin._id,
+            members: [
+                { user: admin._id, name: "A" },
+                { user: member._id, name: "M" },
+            ],
+        });
+        await makeRally({ groupId: group._id, lengthInDays: 1 });
+
+        const { rallies } = await activateRallies(admin._id.toString(), group._id.toString());
+
+        expect(getPushCalls()).toHaveLength(1);
+        expect(getPushCalls()[0].event).toBe(NotificationEvent.RallyStarted);
+        expect(getPushCalls()[0].userIds?.map(String)).toEqual([member._id.toString()]);
+        const { startTime, submissionEnd } = rallies[0];
+        const hours = (submissionEnd!.getTime() - startTime!.getTime()) / 3_600_000;
+        expect(hours).toBeGreaterThan(24);
+        expect(hours).toBeLessThanOrEqual(52);
+    });
+
+    it("replaces the finished one and leaves dated ones alone", async () => {
+        const admin = await makeUser();
+        const group = await makeGroup({ admin: admin._id });
+        const finished = await makeRally({ groupId: group._id, status: RallyStatus.Results });
+        const dated = await makeRally({ groupId: group._id });
+        await Rally.updateOne({ _id: dated._id }, { startOn: new Date("2099-12-24") });
+        const start = () => activateRallies(admin._id.toString(), group._id.toString());
+
+        expect((await start()).rallies).toHaveLength(0);
+        expect((await Rally.findById(finished._id))?.status).toBe(RallyStatus.Results);
+
+        await makeRally({ groupId: group._id });
+        expect((await start()).rallies).toHaveLength(1);
+        expect((await Rally.findById(finished._id))?.status).toBe(RallyStatus.Completed);
+        expect((await Rally.findById(dated._id))?.status).toBe(RallyStatus.Created);
     });
 
     it("rejects a user outside the group", async () => {
@@ -383,6 +492,28 @@ describe("getSubmissions", () => {
         expect((result[0].votes as unknown[]).length).toBe(2);
         expect((result[1].votes as unknown[]).length).toBe(1);
         expect(result[0].imageUrl).toBe("https://fake-s3.example.com/group1/rally/r1/photo2.jpg");
+    });
+
+    it("returns only your own photo until voting starts", async () => {
+        const user = await makeUser();
+        const other = await makeUser();
+        const group = await makeGroup({ admin: user._id });
+        const rally = await makeRally({
+            groupId: group._id,
+            status: RallyStatus.Submission,
+            submissions: [
+                { userId: user._id, imageKey: "mine", votes: [] },
+                { userId: other._id, imageKey: "theirs", votes: [] },
+            ],
+        });
+
+        const result = await getSubmissions(
+            user._id.toString(),
+            group._id.toString(),
+            rally._id.toString()
+        );
+
+        expect(result.map(({ imageKey }) => imageKey)).toEqual(["mine"]);
     });
 
     it("throws NotFoundError when rally doesn't exist", async () => {
@@ -603,6 +734,28 @@ describe("voteOnSubmission", () => {
                 submissionId.toString()
             )
         ).rejects.toThrow(ConflictError);
+    });
+
+    it("allows one vote per Rally, not one per photo", async () => {
+        const submitter = await makeUser();
+        const third = await makeUser();
+        const voter = await makeUser();
+        const { group, rally, submissionId } = await setupVotingRally(submitter._id, voter._id);
+        rally.submissions.push({ userId: third._id, imageKey: "k", votes: [] } as any);
+        await rally.save();
+        const vote = (id: unknown) =>
+            voteOnSubmission(
+                voter._id.toString(),
+                group._id.toString(),
+                rally._id.toString(),
+                String(id)
+            );
+
+        await vote(rally.submissions[1]._id);
+        await expect(vote(submissionId)).rejects.toThrow(ConflictError);
+
+        const reloaded = await Rally.findById(rally._id);
+        expect(reloaded?.submissions.map(({ votes }) => votes.length)).toEqual([0, 1]);
     });
 
     it("throws ValidationError when voting is not open", async () => {

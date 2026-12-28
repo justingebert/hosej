@@ -9,7 +9,7 @@ vi.mock("@/lib/services/question", () => ({
 vi.mock("../jukebox", () => ({ createGroupJukebox: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../rally", () => ({
     createRally: vi.fn().mockResolvedValue(undefined),
-    activateCreatedRallies: vi.fn().mockResolvedValue(undefined),
+    startNextRally: vi.fn().mockResolvedValue(undefined),
     activateRallies: vi.fn().mockResolvedValue(undefined),
 }));
 

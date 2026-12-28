@@ -36,6 +36,9 @@ export interface IGroupFeatures {
     };
     rallies: {
         settings: {
+            /** Days from one start to the next. `null`: only by hand. */
+            everyDays: number | null;
+            /** Do nothing anymore. Older versions of the app still show and send them. */
             rallyCount: number;
             rallyGapDays: number;
         };

@@ -45,6 +45,7 @@ const groupSchema = new mongoose.Schema<
         },
         rallies: {
             settings: {
+                everyDays: { type: Number, default: 14 },
                 rallyCount: { type: Number, default: 1 },
                 rallyGapDays: { type: Number, default: 14 },
             },

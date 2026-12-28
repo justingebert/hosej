@@ -31,8 +31,8 @@ export const POST = withAuthAndErrors(
             params: { groupId: string };
         }>
     ) => {
-        const { task, lengthInDays } = await parseBody(req, CreateRallySchema);
-        await createRallyByUser(userId, params.groupId, { task, lengthInDays });
+        const data = await parseBody(req, CreateRallySchema);
+        await createRallyByUser(userId, params.groupId, data);
         return NextResponse.json({ message: "Rally created successfully" });
     }
 );

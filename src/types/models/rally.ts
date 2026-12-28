@@ -2,10 +2,13 @@ import type { HydratedDocument, Types } from "mongoose";
 import type { ToDTO } from "../common";
 
 export const RallyStatus = {
+    /** Waiting for its turn, or for its day. */
     Created: "created",
+    /** Waiting too. Only Rallies from before 2027 have it. */
     Scheduled: "scheduled",
     Submission: "submission",
     Voting: "voting",
+    /** Finished. Stays on the page until the next one starts. */
     Results: "results",
     Completed: "completed",
 } as const;
@@ -36,8 +39,10 @@ export interface IRally {
     startTime: Date | null;
     submissionEnd: Date | null;
     votingEnd: Date | null;
-    resultsEnd: Date | null;
+    /** Days for photos. */
     lengthInDays: number;
+    /** Starts on this day, whatever else is running. Without it, it waits for its turn. */
+    startOn: Date | null;
     createdBy: Types.ObjectId;
     chat: Types.ObjectId;
     createdAt: Date;
@@ -54,3 +59,9 @@ export type PictureSubmissionWithUrlDTO = Omit<PictureSubmissionDTO, "imageKey">
     imageUrl: string;
     avatarUrl?: string;
 };
+
+/**
+ * GET /rally. `next` is what comes after the finished one: `null` while one is
+ * running or when nothing is waiting, `startsAt: null` when the group starts by hand.
+ */
+export type NextRally = { startsAt: Date | null } | null;
