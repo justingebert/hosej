@@ -31,6 +31,7 @@ const GroupFeaturesSchema = z
         rallies: z.object({
             settings: z
                 .object({
+                    everyDays: z.number().int().min(1).max(90).nullable(),
                     rallyCount: z.number().int().min(1).max(3),
                     rallyGapDays: z.number().int().min(0),
                 })

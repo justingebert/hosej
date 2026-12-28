@@ -24,7 +24,7 @@ import {
 } from "@/lib/services/question";
 import { resolveAvatarUrl } from "@/lib/services/user/user";
 import { createGroupJukebox } from "../jukebox";
-import { activateCreatedRallies, activateRallies, createRally } from "../rally";
+import { createRally, startNextRally } from "../rally";
 import { deleteGroupContent } from "./content";
 
 /**
@@ -137,7 +137,7 @@ export async function createGroup(
         task: STARTER_RALLY_TASK_BY_LANGUAGE[language],
         lengthInDays: 5,
     });
-    await activateCreatedRallies(newGroup._id, 1);
+    await startNextRally(newGroup, userId);
 
     //TODO move to config
     const initialJukeboxTitle = "Jukebox";
@@ -246,6 +246,9 @@ export async function deleteGroup(userId: string, groupId: string): Promise<void
 
 // ─── Stats ───────────────────────────────────────────────────
 
+/** The latest finished Rally stays in `results` until the next one starts. */
+const FINISHED_RALLY = [RallyStatus.Results, RallyStatus.Completed];
+
 export async function getGroupStats(userId: string, groupId: string): Promise<GroupStatsDTO> {
     await isUserInGroup(userId, groupId);
 
@@ -349,11 +352,11 @@ export async function getGroupStats(userId: string, groupId: string): Promise<Gr
             },
             { $sort: { name: 1 } },
         ]),
-        Rally.countDocuments({ groupId, status: RallyStatus.Completed }),
+        Rally.countDocuments({ groupId, status: { $in: FINISHED_RALLY } }),
         Rally.countDocuments({ groupId, status: RallyStatus.Created }),
         // Rally wins: only a clear first place counts, so no ties and no rallies without votes
         Rally.aggregate([
-            { $match: { groupId: objectId, status: RallyStatus.Completed } },
+            { $match: { groupId: objectId, status: { $in: FINISHED_RALLY } } },
             { $unwind: "$submissions" },
             {
                 $group: {

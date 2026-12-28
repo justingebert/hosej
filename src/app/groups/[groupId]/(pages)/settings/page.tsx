@@ -176,11 +176,8 @@ export default function GroupSettingsPage() {
                             onQuestionCountChange={(value) =>
                                 updateQuestionSettings({ questionCount: value })
                             }
-                            onRallyCountChange={(value) =>
-                                updateRallySettings({ rallyCount: value })
-                            }
-                            onRallyGapDaysChange={(value) =>
-                                updateRallySettings({ rallyGapDays: value })
+                            onRallyEveryDaysChange={(value) =>
+                                updateRallySettings({ everyDays: value })
                             }
                             onJukeboxConcurrentChange={(value) =>
                                 updateJukeboxSettings({ concurrent: value })

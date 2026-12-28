@@ -4,7 +4,7 @@ export {
     createRallyByUser,
     createRally,
     activateRallies,
-    activateCreatedRallies,
+    startNextRally,
     getSubmissions,
     addSubmission,
     voteOnSubmission,

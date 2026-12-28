@@ -18,162 +18,152 @@ import {
 } from "@/lib/utils/POINT_CONFIG";
 import { assertImageKeyInFolder } from "@/lib/utils/imageKey";
 import { RallyStatus } from "@/types/models/rally";
-import type { RallyDocument } from "@/types/models/rally";
+import type { NextRally, RallyDocument } from "@/types/models/rally";
+import type { GroupDocument } from "@/types/models/group";
+import { isDue, jobRun, nextStart, startOfDay } from "./schedule";
 import { clearActivityForEntities, recordActivity } from "@/lib/services/activity";
 import { ActivityFeature, ActivityType } from "@/types/models/activityEvent";
 
-const VOTING_DURATION_MS = 24 * 60 * 60 * 1000;
-const RESULTS_DURATION_MS = 24 * 60 * 60 * 1000;
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
 
-// ─── State Machine ──────────────────────────────────────────────────────────
+const WAITING = [RallyStatus.Created, RallyStatus.Scheduled];
+const RUNNING = [RallyStatus.Submission, RallyStatus.Voting];
 
-/**
- * Advance rally state machine and send notifications.
- * Mutates rallies in-place and saves to DB.
- *
- * Status flow:
- *   created → scheduled → submission → voting → results → completed
- */
-async function advanceRallyStates(
-    rallies: RallyDocument[],
-    groupId: string,
-    groupName: string,
-    rallyGapDays: number
-): Promise<void> {
-    const now = new Date();
+type Id = string | Types.ObjectId;
 
-    for (const rally of rallies) {
-        switch (rally.status) {
-            case RallyStatus.Scheduled: {
-                if (!rally.startTime || now < rally.startTime) break;
+// ─── Photos, voting, finished ───────────────────────────────────────────────
 
-                rally.status = RallyStatus.Submission;
-                await rally.save();
+/** Tell the group on the web and in the app. The two have separate audiences. */
+async function tellGroup(group: GroupDocument, event: NotificationEvent, exceptUserId?: string) {
+    const userIds = group.members
+        .map((member) => member.user)
+        .filter((id) => id.toString() !== exceptUserId);
+    if (userIds.length === 0) return;
 
-                recordActivity({
-                    groupId,
-                    type: ActivityType.RallyActivated,
-                    feature: ActivityFeature.Rally,
-                    entityId: rally._id.toString(),
-                    meta: { task: rally.task },
-                }).catch((err) => console.error("Activity log failed", err));
+    const groupId = group._id.toString();
+    const message = { event, context: { groupName: group.name }, groupId, userIds };
+    await sendNotification(message);
+    await notify({ ...message, prefKey: "rallyNew", data: { type: "rallyNew", groupId } });
+}
 
-                await sendNotification({
-                    event: NotificationEvent.RallyStarted,
-                    context: { groupName },
-                    groupId,
-                });
-                // Mobile push (Expo) — disjoint audience from the legacy FCM send above.
-                await notify({
-                    event: NotificationEvent.RallyStarted,
-                    context: { groupName },
-                    groupId,
-                    prefKey: "rallyNew",
-                    data: { type: "rallyNew", groupId },
-                });
-                break;
-            }
+/** Open it for photos. Returns false when it is not waiting anymore. */
+async function startRally(
+    rally: RallyDocument,
+    group: GroupDocument,
+    { now, submissionEnd, startedBy }: { now: Date; submissionEnd: Date; startedBy?: string }
+): Promise<boolean> {
+    const { modifiedCount } = await Rally.updateOne(
+        { _id: rally._id, status: { $in: WAITING } },
+        { status: RallyStatus.Submission, startTime: now, submissionEnd }
+    );
+    if (modifiedCount === 0) return false;
 
-            case RallyStatus.Submission: {
-                if (!rally.submissionEnd || now < rally.submissionEnd) break;
+    recordActivity({
+        groupId: group._id,
+        actorUser: startedBy,
+        type: ActivityType.RallyActivated,
+        feature: ActivityFeature.Rally,
+        entityId: rally._id.toString(),
+        meta: { task: rally.task },
+    }).catch((err) => console.error("Activity log failed", err));
 
-                rally.status = RallyStatus.Voting;
-                rally.votingEnd = new Date(now.getTime() + VOTING_DURATION_MS);
-                await rally.save();
+    await tellGroup(group, NotificationEvent.RallyStarted, startedBy);
+    return true;
+}
 
-                await sendNotification({
-                    event: NotificationEvent.RallyVoting,
-                    context: { groupName },
-                    groupId,
-                });
-                await notify({
-                    event: NotificationEvent.RallyVoting,
-                    context: { groupName },
-                    groupId,
-                    prefKey: "rallyNew",
-                    data: { type: "rallyNew", groupId },
-                });
-                break;
-            }
+/** Take finished Rallies off the page, except those that ended on or after `keepFrom`. */
+async function retireFinished(groupId: Id, keepFrom?: Date): Promise<void> {
+    const finished = await Rally.find({
+        groupId,
+        status: RallyStatus.Results,
+        ...(keepFrom ? { votingEnd: { $not: { $gte: keepFrom } } } : {}),
+    }).select("_id");
+    if (finished.length === 0) return;
 
-            case RallyStatus.Voting: {
-                if (!rally.votingEnd || now < rally.votingEnd) break;
+    const ids = finished.map(({ _id }) => _id);
+    await Rally.updateMany({ _id: { $in: ids } }, { status: RallyStatus.Completed });
+    clearActivityForEntities(ids).catch((err) => console.error("Activity cleanup failed", err));
+}
 
-                rally.status = RallyStatus.Results;
-                rally.resultsEnd = new Date(now.getTime() + RESULTS_DURATION_MS);
-                await rally.save();
+/** Close the photos, or the vote, of everything whose day has come. */
+async function advanceRunning(group: GroupDocument, now: Date): Promise<void> {
+    const running = await Rally.find({ groupId: group._id, status: { $in: RUNNING } });
 
-                await sendNotification({
-                    event: NotificationEvent.RallyResults,
-                    context: { groupName },
-                    groupId,
-                });
-                await notify({
-                    event: NotificationEvent.RallyResults,
-                    context: { groupName },
-                    groupId,
-                    prefKey: "rallyNew",
-                    data: { type: "rallyNew", groupId },
-                });
-                break;
-            }
-
-            case RallyStatus.Results: {
-                if (!rally.resultsEnd || now < rally.resultsEnd) break;
-
-                rally.status = RallyStatus.Completed;
-                await rally.save();
-
-                clearActivityForEntities([rally._id]).catch((err) =>
-                    console.error("Activity cleanup failed", err)
-                );
-
-                // Activate next rally from the pool
-                const gapEnd = new Date(now.getTime() + rallyGapDays * 24 * 60 * 60 * 1000);
-
-                const nextRally = await Rally.findOne({
-                    groupId,
-                    status: RallyStatus.Created,
-                });
-
-                if (nextRally) {
-                    nextRally.status = RallyStatus.Scheduled;
-                    nextRally.startTime = gapEnd;
-                    nextRally.submissionEnd = new Date(
-                        gapEnd.getTime() + nextRally.lengthInDays * 24 * 60 * 60 * 1000
-                    );
-                    await nextRally.save();
-                }
-                break;
-            }
+    for (const rally of running) {
+        if (rally.status === RallyStatus.Submission && isDue(rally.submissionEnd, now)) {
+            // Without photos there is nothing to vote for.
+            const empty = rally.submissions.length === 0;
+            rally.status = empty ? RallyStatus.Results : RallyStatus.Voting;
+            rally.votingEnd = empty ? now : jobRun(now, 1);
+            await rally.save();
+            if (!empty) await tellGroup(group, NotificationEvent.RallyVoting);
+        } else if (rally.status === RallyStatus.Voting && isDue(rally.votingEnd, now)) {
+            rally.status = RallyStatus.Results;
+            await rally.save();
+            await tellGroup(group, NotificationEvent.RallyResults);
         }
     }
 }
 
-// ─── Queryable status sets ──────────────────────────────────────────────────
+/** What is waiting, oldest first, and when the latest one started. */
+async function getQueue(groupId: Id) {
+    const [waiting, last] = await Promise.all([
+        Rally.find({ groupId, status: { $in: WAITING } }).sort({ createdAt: 1 }),
+        Rally.findOne({ groupId, status: { $nin: WAITING }, startTime: { $ne: null } }).sort({
+            startTime: -1,
+        }),
+    ]);
+    return { waiting, lastStart: last?.startTime ?? null };
+}
 
-/** Statuses where a rally is "in progress" (visible to users on the rally page) */
-const ACTIVE_STATUSES = [RallyStatus.Submission, RallyStatus.Voting, RallyStatus.Results] as const;
+/** Start what has its day today, and the next in line when the group's rhythm says so. */
+async function startDue(group: GroupDocument, now: Date): Promise<void> {
+    const { waiting, lastStart } = await getQueue(group._id);
+    const start = (rally: RallyDocument) =>
+        startRally(rally, group, { now, submissionEnd: jobRun(now, rally.lengthInDays) });
 
-/** Statuses that the cron job needs to process for state transitions */
-const PROCESSABLE_STATUSES = [
-    RallyStatus.Scheduled,
-    RallyStatus.Submission,
-    RallyStatus.Voting,
-    RallyStatus.Results,
-] as const;
+    const dated = waiting.filter(({ startOn }) => isDue(startOn, now));
+    for (const rally of dated) await start(rally);
+    if (dated.length > 0) return;
 
-// ─── Service Functions ──────────────────────────────────────────────────────
+    const { everyDays } = group.features.rallies.settings;
+    const next = waiting.find(({ startOn }) => !startOn);
+    if (!next || everyDays === null) return;
+    if (lastStart && !isDue(jobRun(lastStart, everyDays), now)) return;
+
+    // One at a time, and the winner is on the page for at least a day.
+    const busy = await Rally.exists({
+        groupId: group._id,
+        $or: [
+            { status: { $in: RUNNING } },
+            { status: RallyStatus.Results, votingEnd: { $gte: startOfDay(now) } },
+        ],
+    });
+    if (!busy) await start(next);
+}
+
+/** The daily job, for one group. */
+export async function processRallyStateTransitions(groupId: string, now = new Date()) {
+    const group = await Group.findById(groupId);
+    if (!group) return;
+
+    await advanceRunning(group, now);
+    await startDue(group, now);
+    if (await Rally.exists({ groupId, status: { $in: RUNNING } })) {
+        await retireFinished(groupId, startOfDay(now));
+    }
+}
+
+// ─── Reading, writing and starting ──────────────────────────────────────────
 
 /**
- * Get active rallies for a group (pure read — no state mutation).
- * Returns rallies in submission, voting, or results phase.
+ * The Rallies on the page: running ones and the latest finished one. With `next`
+ * when none is running.
  */
 export async function getActiveRallies(
     userId: string,
     groupId: string
-): Promise<{ rallies: RallyDocument[]; message?: string }> {
+): Promise<{ rallies: RallyDocument[]; next: NextRally; message?: string }> {
     await isUserInGroup(userId, groupId);
 
     const group = await Group.findById(groupId);
@@ -181,37 +171,23 @@ export async function getActiveRallies(
 
     const rallies = await Rally.find({
         groupId,
-        status: { $in: ACTIVE_STATUSES },
+        status: { $in: [...RUNNING, RallyStatus.Results] },
     });
 
-    if (rallies.length === 0) {
-        return { message: "No active rallies", rallies: [] };
+    let next: NextRally = null;
+    if (rallies.every(({ status }) => status === RallyStatus.Results)) {
+        const { everyDays } = group.features.rallies.settings;
+        next = nextStart({ ...(await getQueue(groupId)), everyDays, now: new Date() });
     }
 
-    return { rallies };
+    if (rallies.length === 0) {
+        return { message: "No active rallies", rallies, next };
+    }
+
+    return { rallies, next };
 }
 
-/**
- * Cron entry point: advance rally state machine for a group.
- * Loads group + processable rallies, runs state transitions, sends notifications.
- */
-export async function processRallyStateTransitions(groupId: string): Promise<void> {
-    const group = await Group.findById(groupId);
-    if (!group) return;
-
-    const rallies = await Rally.find({
-        groupId,
-        status: { $in: PROCESSABLE_STATUSES },
-    });
-    if (rallies.length === 0) return;
-
-    await advanceRallyStates(
-        rallies,
-        groupId,
-        group.name,
-        group.features.rallies.settings.rallyGapDays
-    );
-}
+type NewRally = { task: string; lengthInDays: number; startOn?: Date };
 
 /**
  * Create a new rally for a group. With authorization and points
@@ -219,7 +195,7 @@ export async function processRallyStateTransitions(groupId: string): Promise<voi
 export async function createRallyByUser(
     userId: string,
     groupId: string,
-    data: { task: string; lengthInDays: number }
+    data: NewRally
 ): Promise<void> {
     await isUserInGroup(userId, groupId);
 
@@ -232,7 +208,7 @@ export async function createRallyByUser(
     const submittingUser = await User.findById(userId);
     if (!group || !submittingUser) throw new NotFoundError("Group or user not found");
 
-    await createRally(groupId, data);
+    await createRally(groupId, data, userId);
 
     await addPointsToMember(group, userId, CREATED_RALLY_POINTS);
 }
@@ -242,12 +218,15 @@ export async function createRallyByUser(
  */
 export async function createRally(
     groupId: string | Types.ObjectId,
-    data: { task: string; lengthInDays: number }
+    data: NewRally,
+    createdBy?: string
 ): Promise<void> {
     const newRally = new Rally({
         groupId,
         task: data.task,
         lengthInDays: data.lengthInDays,
+        startOn: data.startOn,
+        createdBy,
     });
     await newRally.save();
     const chat = await createChatForEntity(groupId, newRally._id, EntityModel.Rally);
@@ -255,40 +234,23 @@ export async function createRally(
     await newRally.save();
 }
 
-/** Activate a specified number of created rallies for a group, transitioning them to submission phase.
- * Returns the activated rallies.
- */
-export async function activateCreatedRallies(
-    groupId: string | Types.ObjectId,
-    countToActivate: number
-) {
-    const rallies = await Rally.find({
-        groupId,
-        status: RallyStatus.Created,
-    }).limit(countToActivate);
-
+/** Start the next in line right now. Does nothing when none is waiting for its turn. */
+export async function startNextRally(group: GroupDocument, startedBy?: string): Promise<void> {
     const now = new Date();
-    for (const rally of rallies) {
-        rally.status = RallyStatus.Submission;
-        rally.startTime = now;
-        rally.submissionEnd = new Date(now.getTime() + rally.lengthInDays * 24 * 60 * 60 * 1000);
-        await rally.save();
+    const { waiting } = await getQueue(group._id);
+    const next = waiting.find(({ startOn }) => !startOn);
+    if (!next) return;
 
-        recordActivity({
-            groupId,
-            type: ActivityType.RallyActivated,
-            feature: ActivityFeature.Rally,
-            entityId: rally._id.toString(),
-        }).catch((err) => console.error("Activity log failed", err));
+    // The rest of today comes on top: one day is never just a few hours.
+    const submissionEnd = jobRun(now, next.lengthInDays + 1);
+    if (await startRally(next, group, { now, submissionEnd, startedBy })) {
+        await retireFinished(group._id);
     }
-
-    return rallies;
 }
 
 /**
- * Activate pending rallies up to the group's configured rally count.
- * Open to any member: the rally count below caps how many can ever be active,
- * so the worst a member can do is start one the cron would have started anyway.
+ * Start the next Rally by hand and return what is running. Open to any member:
+ * one runs at a time, so the worst a member can do is start it a bit early.
  */
 export async function activateRallies(
     userId: string,
@@ -299,22 +261,15 @@ export async function activateRallies(
     const group = await Group.findById(groupId);
     if (!group) throw new NotFoundError("Group not found");
 
-    const activeRallies = await Rally.find({
-        groupId,
-        status: { $in: ACTIVE_STATUSES },
-    });
-    if (activeRallies.length >= group.features.rallies.settings.rallyCount) {
-        return { rallies: activeRallies };
-    }
+    const running = { groupId, status: { $in: RUNNING } };
+    if (!(await Rally.exists(running))) await startNextRally(group, userId);
 
-    const countToActivate = group.features.rallies.settings.rallyCount - activeRallies.length;
-    const rallies = await activateCreatedRallies(groupId, countToActivate);
-
-    return { rallies };
+    return { rallies: await Rally.find(running) };
 }
 
 /**
  * Get submissions for a rally with presigned S3 URLs, sorted by vote count.
+ * Until voting starts, that is only your own.
  */
 export async function getSubmissions(
     userId: string,
@@ -326,14 +281,18 @@ export async function getSubmissions(
     const rally = await Rally.findOne({ groupId, _id: rallyId });
     if (!rally) throw new NotFoundError("Rally not found");
 
+    const visible = rally.submissions.filter(
+        (s) => rally.status !== RallyStatus.Submission || s.userId.toString() === userId
+    );
+
     // Look up avatars for everyone who submitted, in one query.
-    const submitterIds = rally.submissions.map((s) => s.userId);
+    const submitterIds = visible.map((s) => s.userId);
     const submitters = await User.find({ _id: { $in: submitterIds } }, { avatar: 1 }).lean();
     const avatarKeyById = new Map(submitters.map((u) => [u._id.toString(), u.avatar]));
 
     const submissions = await Promise.all(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        rally.submissions.map(async (submission: any) => {
+        visible.map(async (submission: any) => {
             // An hour, not minutes: the mobile client holds a rally screen open far
             // longer than a browser tab, and an expired URL renders as a blank image
             // with no error to catch (the query already succeeded).
@@ -450,21 +409,18 @@ export async function voteOnSubmission(
     const result = await Rally.updateOne(
         {
             _id: rallyId,
-            submissions: {
-                $elemMatch: {
-                    _id: new Types.ObjectId(submissionId),
-                    "votes.user": { $ne: new Types.ObjectId(userId) },
-                },
-            },
+            // One vote per Rally, not one per photo.
+            "submissions.votes.user": { $ne: new Types.ObjectId(userId) },
         },
         {
             $push: {
-                "submissions.$.votes": {
+                "submissions.$[photo].votes": {
                     user: new Types.ObjectId(userId),
                     time: new Date(),
                 },
             },
-        }
+        },
+        { arrayFilters: [{ "photo._id": new Types.ObjectId(submissionId) }] }
     );
 
     if (result.modifiedCount === 0) {

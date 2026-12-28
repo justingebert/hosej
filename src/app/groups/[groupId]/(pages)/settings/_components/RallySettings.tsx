@@ -1,74 +1,46 @@
 import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils/utils";
 
 interface RallySettingsProps {
-    rallyCount: number;
-    rallyGapDays: number;
-    onRallyCountChange: (value: number) => void;
-    onRallyGapDaysChange: (value: number) => void;
+    everyDays: number | null;
+    onEveryDaysChange: (value: number | null) => void;
 }
 
-const COUNT_CHOICES = [1, 2, 3];
+const BY_HAND = "hand";
+const RHYTHMS = [
+    { days: 7, label: "Weekly" },
+    { days: 14, label: "Every 2 weeks" },
+    { days: 30, label: "Monthly" },
+];
 
-export function RallySettings({
-    rallyCount,
-    rallyGapDays,
-    onRallyCountChange,
-    onRallyGapDaysChange,
-}: RallySettingsProps) {
+export function rallyRhythm(everyDays: number | null): string {
+    if (everyDays === null) return "By hand";
+    return RHYTHMS.find(({ days }) => days === everyDays)?.label ?? `Every ${everyDays} days`;
+}
+
+export function RallySettings({ everyDays, onEveryDaysChange }: RallySettingsProps) {
     return (
-        <div className="space-y-4">
-            <div className="space-y-1">
-                <div className="flex items-center justify-between gap-4">
-                    <Label>Concurrent Rallies</Label>
-                    <div className="inline-flex rounded-md border border-input overflow-hidden">
-                        {COUNT_CHOICES.map((n, idx) => {
-                            const selected = rallyCount === n;
-                            return (
-                                <button
-                                    key={n}
-                                    type="button"
-                                    onClick={() => onRallyCountChange(n)}
-                                    aria-pressed={selected}
-                                    className={cn(
-                                        "h-9 w-10 text-sm font-medium transition-colors",
-                                        idx > 0 && "border-l border-input",
-                                        selected
-                                            ? "bg-primary text-primary-foreground"
-                                            : "bg-background hover:bg-accent"
-                                    )}
-                                >
-                                    {n}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                    How many rallies run at the same time.
-                </p>
+        <div className="space-y-1">
+            <div className="flex items-center justify-between gap-4">
+                <Label htmlFor="everyDays">New Rally</Label>
+                <select
+                    id="everyDays"
+                    value={everyDays ?? BY_HAND}
+                    onChange={({ target: { value } }) =>
+                        onEveryDaysChange(value === BY_HAND ? null : Number(value))
+                    }
+                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                >
+                    {RHYTHMS.map(({ days, label }) => (
+                        <option key={days} value={days}>
+                            {label}
+                        </option>
+                    ))}
+                    <option value={BY_HAND}>By hand</option>
+                </select>
             </div>
-
-            <div className="space-y-1">
-                <div className="flex items-center justify-between gap-4">
-                    <Label htmlFor="rallyGapDays">Gap Between Rallies</Label>
-                    <Input
-                        id="rallyGapDays"
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        max={90}
-                        name="rallyGapDays"
-                        value={rallyGapDays || ""}
-                        onChange={(e) => onRallyGapDaysChange(Number(e.target.value))}
-                        className="w-20 text-center"
-                    />
-                </div>
-                <p className="text-xs text-muted-foreground">
-                    After a Rally ends, how many days it takes for the next one to start.
-                </p>
-            </div>
+            <p className="text-xs text-muted-foreground">
+                How often the next Rally starts by itself.
+            </p>
         </div>
     );
 }
