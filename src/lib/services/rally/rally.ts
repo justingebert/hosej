@@ -219,6 +219,19 @@ export async function getActiveRallies(
     return { rallies, next };
 }
 
+/** An old Rally, opened from the history. */
+export async function getFinishedRally(
+    userId: string,
+    groupId: string,
+    rallyId: string
+): Promise<RallyDocument> {
+    await isUserInGroup(userId, groupId);
+
+    const rally = await Rally.findOne({ groupId, _id: rallyId, status: RallyStatus.Completed });
+    if (!rally) throw new NotFoundError("Rally not found");
+    return rally;
+}
+
 type NewRally = { task: string; lengthInDays: number; startOn?: Date; templateId?: Types.ObjectId };
 
 /**
