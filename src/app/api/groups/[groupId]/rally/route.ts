@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import type { AuthedContext } from "@/lib/api/withAuth";
 import { withAuthAndErrors } from "@/lib/api/withAuth";
+import { RallyStatus } from "@/types/models/rally";
 import { getActiveRallies, createRallyByUser } from "@/lib/services/rally";
 import { parseBody } from "@/lib/validation/parseBody";
 import { CreateRallySchema } from "@/lib/validation/rally";
@@ -16,8 +17,15 @@ export const GET = withAuthAndErrors(
             params: { groupId: string };
         }>
     ) => {
-        const result = await getActiveRallies(userId, params.groupId);
-        return NextResponse.json(result);
+        const { rallies, ...rest } = await getActiveRallies(userId, params.groupId);
+        return NextResponse.json({
+            ...rest,
+            // App versions from before 2027 only know a finished Rally as "results".
+            rallies: rallies.map((rally) => ({
+                ...rally.toObject(),
+                status: rally.status === RallyStatus.Completed ? "results" : rally.status,
+            })),
+        });
     }
 );
 
