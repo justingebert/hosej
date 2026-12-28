@@ -4,12 +4,9 @@ import type { ToDTO } from "../common";
 export const RallyStatus = {
     /** Waiting for its turn, or for its day. */
     Created: "created",
-    /** Waiting too. Only Rallies from before 2027 have it. */
-    Scheduled: "scheduled",
     Submission: "submission",
     Voting: "voting",
-    /** Finished. Stays on the page until the next one starts. */
-    Results: "results",
+    /** Finished. The latest one stays on the page until the next one starts. */
     Completed: "completed",
 } as const;
 

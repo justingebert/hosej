@@ -557,6 +557,25 @@ describe("Rally packs", () => {
         expect(await Rally.countDocuments({ groupId: group._id })).toBe(2);
     });
 
+    it("gives new groups the latest version and leaves a group's own tasks alone", async () => {
+        const before = await newGroup();
+        await createRallyPack("rally-a-v1-de", TASKS);
+        await addTemplatePackToGroup(before._id, "rally-a-v1-de");
+        await createRallyPack("rally-a-v2-de", [{ task: "Better", lengthInDays: 3 }]);
+
+        const offered = async (id: Types.ObjectId) =>
+            (await getGroupPacks(id.toString(), PackType.Rally)).map(({ packId, added }) => ({
+                packId,
+                added,
+            }));
+        expect(await offered((await newGroup())._id)).toEqual([
+            { packId: "rally-a-v2-de", added: false },
+        ]);
+        expect(await offered(before._id)).toEqual([{ packId: "rally-a-v1-de", added: true }]);
+        const tasks = (await Rally.find({ groupId: before._id })).map(({ task }) => task);
+        expect(tasks.sort()).toEqual(TASKS.map(({ task }) => task).sort());
+    });
+
     it("never changes after it was uploaded, and shares its names with question packs", async () => {
         await createRallyPack("same-v1-en", TASKS);
         await expect(createRallyPack("same-v1-en", TASKS)).rejects.toThrow(ConflictError);

@@ -26,6 +26,8 @@ import {
     ValidationError,
 } from "@/lib/api/errorHandling";
 import { RallyStatus } from "@/types/models/rally";
+import ActivityEvent from "@/db/models/ActivityEvent";
+import { ActivityFeature, ActivityType } from "@/types/models/activityEvent";
 import { NotificationEvent } from "@/lib/notifications/templates";
 
 beforeAll(setupTestDb);
@@ -51,7 +53,7 @@ describe("getActiveRallies", () => {
         expect(result.message).toBe("No active rallies");
     });
 
-    it("returns rallies in submission/voting/results status", async () => {
+    it("returns the running rallies, not the waiting ones", async () => {
         const user = await makeUser();
         const group = await makeGroup({
             admin: user._id,
@@ -90,7 +92,7 @@ describe("getActiveRallies", () => {
         const next = async () =>
             (await getActiveRallies(user._id.toString(), group._id.toString())).next;
 
-        await makeRally({ groupId: group._id, status: RallyStatus.Results });
+        await makeRally({ groupId: group._id, status: RallyStatus.Completed });
         expect(await next()).toBeNull();
         await makeRally({ groupId: group._id });
         expect(await next()).toEqual({ startsAt: null });
@@ -125,8 +127,21 @@ describe("processRallyStateTransitions", () => {
             features: { rallies: { settings: { everyDays } } },
         });
         const run = (now: Date) => processRallyStateTransitions(group._id.toString(), now);
+        /** What the page shows during the day after the job ran. */
+        const onPage = async (now: Date) => {
+            vi.useFakeTimers({ now, toFake: ["Date"] });
+            try {
+                const { rallies } = await getActiveRallies(
+                    user._id.toString(),
+                    group._id.toString()
+                );
+                return rallies.map(({ _id }) => _id.toString());
+            } finally {
+                vi.useRealTimers();
+            }
+        };
         const photo = { userId: other._id, imageKey: "k", votes: [] };
-        return { group, run, photo };
+        return { group, run, photo, onPage };
     }
 
     it("silently returns when group not found", async () => {
@@ -142,7 +157,7 @@ describe("processRallyStateTransitions", () => {
     });
 
     it("runs a Rally from the first photo to the next Rally, one night at a time", async () => {
-        const { group, run, photo } = await groupWith(7);
+        const { group, run, photo, onPage } = await groupWith(7);
         const first = await makeRally({ groupId: group._id, lengthInDays: 3 });
         const second = await makeRally({ groupId: group._id, lengthInDays: 3 });
 
@@ -159,13 +174,14 @@ describe("processRallyStateTransitions", () => {
         expect(await statusOf(first)).toBe(RallyStatus.Voting);
 
         await run(night(5, 1));
-        expect(await statusOf(first)).toBe(RallyStatus.Results);
+        expect(await statusOf(first)).toBe(RallyStatus.Completed);
+        expect((await Rally.findById(first._id))?.votingEnd).toEqual(night(5, 1));
 
         // Stays until the next one starts, a week after this one did.
         await run(night(7, 59));
-        expect(await statusOf(first)).toBe(RallyStatus.Results);
+        expect(await onPage(night(7, 59))).toEqual([first._id.toString()]);
         await run(night(8, 2));
-        expect(await statusOf(first)).toBe(RallyStatus.Completed);
+        expect(await onPage(night(8, 2))).toEqual([second._id.toString()]);
         expect(await statusOf(second)).toBe(RallyStatus.Submission);
 
         expect(events()).toEqual([
@@ -194,7 +210,7 @@ describe("processRallyStateTransitions", () => {
     });
 
     it("shows the winner for a day before the next one starts", async () => {
-        const { group, run, photo } = await groupWith(7);
+        const { group, run, photo, onPage } = await groupWith(7);
         // Ten days for photos: the next one was already due while it ran.
         const long = await makeRally({
             groupId: group._id,
@@ -206,16 +222,63 @@ describe("processRallyStateTransitions", () => {
         const next = await makeRally({ groupId: group._id });
 
         await run(night(12));
-        expect(await statusOf(long)).toBe(RallyStatus.Results);
+        expect(await statusOf(long)).toBe(RallyStatus.Completed);
         expect(await statusOf(next)).toBe(RallyStatus.Created);
+        expect(await onPage(night(12, 30))).toEqual([long._id.toString()]);
 
         await run(night(13));
-        expect(await statusOf(long)).toBe(RallyStatus.Completed);
         expect(await statusOf(next)).toBe(RallyStatus.Submission);
+        expect(await onPage(night(13))).toEqual([next._id.toString()]);
+    });
+
+    it("shows a winner for the day even while another Rally runs", async () => {
+        const { group, run, photo, onPage } = await groupWith(null);
+        const running = await makeRally({
+            groupId: group._id,
+            status: RallyStatus.Submission,
+            startTime: night(1),
+        });
+        await Rally.updateOne({ _id: running._id }, { submissionEnd: night(20) });
+        const ending = await makeRally({
+            groupId: group._id,
+            status: RallyStatus.Voting,
+            startTime: night(1),
+            submissions: [photo],
+        });
+        await Rally.updateOne({ _id: ending._id }, { votingEnd: night(5) });
+
+        await run(night(5));
+        expect(await onPage(night(5, 30))).toEqual([running._id, ending._id].map(String));
+        await run(night(6));
+        expect(await onPage(night(6))).toEqual([running._id.toString()]);
+    });
+
+    it("forgets the activity of a Rally only when it left the page", async () => {
+        const { group, run, photo } = await groupWith(7);
+        const finished = await makeRally({
+            groupId: group._id,
+            status: RallyStatus.Voting,
+            startTime: night(1),
+            submissions: [photo],
+        });
+        await Rally.updateOne({ _id: finished._id }, { votingEnd: night(5) });
+        await makeRally({ groupId: group._id });
+        await ActivityEvent.create({
+            groupId: group._id,
+            type: ActivityType.RallyVote,
+            feature: ActivityFeature.Rally,
+            entityId: finished._id,
+        });
+        const news = () => ActivityEvent.countDocuments({ entityId: finished._id });
+
+        await run(night(5));
+        expect(await news()).toBe(1);
+        await run(night(8));
+        expect(await news()).toBe(0);
     });
 
     it("skips the vote when no photos came in", async () => {
-        const { group, run } = await groupWith(7);
+        const { group, run, onPage } = await groupWith(7);
         const rally = await makeRally({
             groupId: group._id,
             status: RallyStatus.Submission,
@@ -225,8 +288,10 @@ describe("processRallyStateTransitions", () => {
 
         await run(night(4));
 
-        expect(await statusOf(rally)).toBe(RallyStatus.Results);
+        expect(await statusOf(rally)).toBe(RallyStatus.Completed);
         expect(getPushCalls()).toHaveLength(0);
+        expect(await onPage(night(4, 30))).toEqual([rally._id.toString()]);
+        expect(await onPage(night(5))).toEqual([]);
     });
 
     it("starts none by itself when the group starts them by hand", async () => {
@@ -260,17 +325,6 @@ describe("processRallyStateTransitions", () => {
         await Rally.updateOne({ _id: dated._id }, { startOn: new Date("2027-12-24") });
         await run(night(5));
         expect(await statusOf(dated)).toBe(RallyStatus.Created);
-    });
-
-    it("still starts Rallies that were scheduled before the break was gone", async () => {
-        const { group, run } = await groupWith(14);
-        const old = await makeRally({
-            groupId: group._id,
-            status: RallyStatus.Scheduled,
-            startTime: night(20),
-        });
-        await run(night(5));
-        expect(await statusOf(old)).toBe(RallyStatus.Submission);
     });
 });
 
@@ -376,7 +430,7 @@ describe("activateRallies", () => {
         expect(first._id).toEqual(own._id);
 
         // Two people at the same moment: still only one Rally from the pack.
-        await Rally.updateOne({ _id: own._id }, { status: RallyStatus.Results });
+        await Rally.updateOne({ _id: own._id }, { status: RallyStatus.Completed });
         await Promise.all([activate(), activate()]);
         const running = await Rally.find({
             groupId: group._id,
@@ -450,17 +504,26 @@ describe("activateRallies", () => {
     it("replaces the finished one and leaves dated ones alone", async () => {
         const admin = await makeUser();
         const group = await makeGroup({ admin: admin._id });
-        const finished = await makeRally({ groupId: group._id, status: RallyStatus.Results });
+        const finished = await makeRally({
+            groupId: group._id,
+            status: RallyStatus.Completed,
+            submissions: [{ userId: admin._id, imageKey: "k", votes: [] }],
+        });
+        await Rally.updateOne({ _id: finished._id }, { votingEnd: new Date("2026-01-01") });
+        const onPage = async () => {
+            const page = await getActiveRallies(admin._id.toString(), group._id.toString());
+            return page.rallies.map(({ _id }) => _id.toString());
+        };
         const dated = await makeRally({ groupId: group._id });
         await Rally.updateOne({ _id: dated._id }, { startOn: new Date("2099-12-24") });
         const start = () => activateRallies(admin._id.toString(), group._id.toString());
 
         expect((await start()).rallies).toHaveLength(0);
-        expect((await Rally.findById(finished._id))?.status).toBe(RallyStatus.Results);
+        expect(await onPage()).toEqual([finished._id.toString()]);
 
         await makeRally({ groupId: group._id });
         expect((await start()).rallies).toHaveLength(1);
-        expect((await Rally.findById(finished._id))?.status).toBe(RallyStatus.Completed);
+        expect(await onPage()).not.toContain(finished._id.toString());
         expect((await Rally.findById(dated._id))?.status).toBe(RallyStatus.Created);
     });
 

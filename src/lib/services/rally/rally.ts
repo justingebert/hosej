@@ -26,7 +26,6 @@ import { ActivityFeature, ActivityType } from "@/types/models/activityEvent";
 
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
 
-const WAITING = [RallyStatus.Created, RallyStatus.Scheduled];
 const RUNNING = [RallyStatus.Submission, RallyStatus.Voting];
 
 type Id = string | Types.ObjectId;
@@ -53,7 +52,7 @@ async function startRally(
     { now, submissionEnd, startedBy }: { now: Date; submissionEnd: Date; startedBy?: string }
 ): Promise<boolean> {
     const { modifiedCount } = await Rally.updateOne(
-        { _id: rally._id, status: { $in: WAITING } },
+        { _id: rally._id, status: RallyStatus.Created },
         { status: RallyStatus.Submission, startTime: now, submissionEnd }
     );
     if (modifiedCount === 0) return false;
@@ -71,18 +70,37 @@ async function startRally(
     return true;
 }
 
-/** Take finished Rallies off the page, except those that ended on or after `keepFrom`. */
-async function retireFinished(groupId: Id, keepFrom?: Date): Promise<void> {
-    const finished = await Rally.find({
-        groupId,
-        status: RallyStatus.Results,
-        ...(keepFrom ? { votingEnd: { $not: { $gte: keepFrom } } } : {}),
-    }).select("_id");
-    if (finished.length === 0) return;
+/**
+ * The finished Rallies on the page: for the rest of their last day, and the latest with
+ * photos until the next one starts. Several when they ended on the same day.
+ */
+async function finishedOnPage(groupId: Id, now: Date): Promise<RallyDocument[]> {
+    const finished = { groupId, status: RallyStatus.Completed };
+    const endedToday = { votingEnd: { $gte: startOfDay(now) } };
+    if (await Rally.exists({ groupId, status: { $in: RUNNING } })) {
+        return Rally.find({ ...finished, ...endedToday });
+    }
 
-    const ids = finished.map(({ _id }) => _id);
-    await Rally.updateMany({ _id: { $in: ids } }, { status: RallyStatus.Completed });
-    clearActivityForEntities(ids).catch((err) => console.error("Activity cleanup failed", err));
+    const latest = await Rally.findOne(finished).sort({ votingEnd: -1 });
+    if (!latest?.votingEnd) return [];
+    return Rally.find({
+        ...finished,
+        votingEnd: { $gte: startOfDay(latest.votingEnd) },
+        $or: [endedToday, { "submissions.0": { $exists: true } }],
+    });
+}
+
+/** What happened in Rallies that left the page is no news anymore. */
+async function clearOldActivity(groupId: Id, now: Date): Promise<void> {
+    const onPage = await finishedOnPage(groupId, now);
+    const gone = await Rally.find({
+        groupId,
+        status: RallyStatus.Completed,
+        _id: { $nin: onPage.map(({ _id }) => _id) },
+    }).select("_id");
+    await clearActivityForEntities(gone.map(({ _id }) => _id)).catch((err) =>
+        console.error("Activity cleanup failed", err)
+    );
 }
 
 /** Close the photos, or the vote, of everything whose day has come. */
@@ -93,12 +111,13 @@ async function advanceRunning(group: GroupDocument, now: Date): Promise<void> {
         if (rally.status === RallyStatus.Submission && isDue(rally.submissionEnd, now)) {
             // Without photos there is nothing to vote for.
             const empty = rally.submissions.length === 0;
-            rally.status = empty ? RallyStatus.Results : RallyStatus.Voting;
+            rally.status = empty ? RallyStatus.Completed : RallyStatus.Voting;
             rally.votingEnd = empty ? now : jobRun(now, 1);
             await rally.save();
             if (!empty) await tellGroup(group, NotificationEvent.RallyVoting);
         } else if (rally.status === RallyStatus.Voting && isDue(rally.votingEnd, now)) {
-            rally.status = RallyStatus.Results;
+            rally.status = RallyStatus.Completed;
+            rally.votingEnd = now;
             await rally.save();
             await tellGroup(group, NotificationEvent.RallyResults);
         }
@@ -108,8 +127,12 @@ async function advanceRunning(group: GroupDocument, now: Date): Promise<void> {
 /** What is waiting, oldest first, and when the latest one started. */
 async function getQueue(groupId: Id) {
     const [waiting, last] = await Promise.all([
-        Rally.find({ groupId, status: { $in: WAITING } }).sort({ createdAt: 1 }),
-        Rally.findOne({ groupId, status: { $nin: WAITING }, startTime: { $ne: null } }).sort({
+        Rally.find({ groupId, status: RallyStatus.Created }).sort({ createdAt: 1 }),
+        Rally.findOne({
+            groupId,
+            status: { $ne: RallyStatus.Created },
+            startTime: { $ne: null },
+        }).sort({
             startTime: -1,
         }),
     ]);
@@ -148,7 +171,7 @@ async function startDue(group: GroupDocument, now: Date): Promise<void> {
         groupId: group._id,
         $or: [
             { status: { $in: RUNNING } },
-            { status: RallyStatus.Results, votingEnd: { $gte: startOfDay(now) } },
+            { status: RallyStatus.Completed, votingEnd: { $gte: startOfDay(now) } },
         ],
     });
     if (!busy) await start(next);
@@ -161,9 +184,7 @@ export async function processRallyStateTransitions(groupId: string, now = new Da
 
     await advanceRunning(group, now);
     await startDue(group, now);
-    if (await Rally.exists({ groupId, status: { $in: RUNNING } })) {
-        await retireFinished(groupId, startOfDay(now));
-    }
+    await clearOldActivity(groupId, now);
 }
 
 // ─── Reading, writing and starting ──────────────────────────────────────────
@@ -181,15 +202,14 @@ export async function getActiveRallies(
     const group = await Group.findById(groupId);
     if (!group) throw new NotFoundError("Group not found");
 
-    const rallies = await Rally.find({
-        groupId,
-        status: { $in: [...RUNNING, RallyStatus.Results] },
-    });
+    const now = new Date();
+    const running = await Rally.find({ groupId, status: { $in: RUNNING } });
+    const rallies = [...running, ...(await finishedOnPage(groupId, now))];
 
     let next: NextRally = null;
-    if (rallies.every(({ status }) => status === RallyStatus.Results)) {
+    if (running.length === 0) {
         const { everyDays } = group.features.rallies.settings;
-        next = nextStart({ ...(await getQueue(groupId)), everyDays, now: new Date() });
+        next = nextStart({ ...(await getQueue(groupId)), everyDays, now });
     }
 
     if (rallies.length === 0) {
@@ -256,7 +276,7 @@ export async function startNextRally(group: GroupDocument, startedBy?: string): 
     // The rest of today comes on top: one day is never just a few hours.
     const submissionEnd = jobRun(now, next.lengthInDays + 1);
     if (await startRally(next, group, { now, submissionEnd, startedBy })) {
-        await retireFinished(group._id);
+        await clearOldActivity(group._id, now);
     }
 }
 

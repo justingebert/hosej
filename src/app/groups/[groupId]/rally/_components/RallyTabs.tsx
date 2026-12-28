@@ -111,7 +111,9 @@ function RallyTabContent({
                     <RallyVoteCarousel user={user} rally={rally} onVote={onMutate} />
                 ))}
 
-            {rally.status === RallyStatus.Results && <RallyResults user={user} rally={rally} />}
+            {rally.status !== RallyStatus.Submission && rally.status !== RallyStatus.Voting && (
+                <RallyResults user={user} rally={rally} />
+            )}
         </div>
     );
 }

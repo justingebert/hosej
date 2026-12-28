@@ -246,9 +246,6 @@ export async function deleteGroup(userId: string, groupId: string): Promise<void
 
 // ─── Stats ───────────────────────────────────────────────────
 
-/** The latest finished Rally stays in `results` until the next one starts. */
-const FINISHED_RALLY = [RallyStatus.Results, RallyStatus.Completed];
-
 export async function getGroupStats(userId: string, groupId: string): Promise<GroupStatsDTO> {
     await isUserInGroup(userId, groupId);
 
@@ -352,12 +349,12 @@ export async function getGroupStats(userId: string, groupId: string): Promise<Gr
             },
             { $sort: { name: 1 } },
         ]),
-        Rally.countDocuments({ groupId, status: { $in: FINISHED_RALLY } }),
+        Rally.countDocuments({ groupId, status: RallyStatus.Completed }),
         // What members wrote, not the many tasks a pack puts in line.
         Rally.countDocuments({ groupId, status: RallyStatus.Created, templateId: null }),
         // Rally wins: only a clear first place counts, so no ties and no rallies without votes
         Rally.aggregate([
-            { $match: { groupId: objectId, status: { $in: FINISHED_RALLY } } },
+            { $match: { groupId: objectId, status: RallyStatus.Completed } },
             { $unwind: "$submissions" },
             {
                 $group: {
