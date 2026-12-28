@@ -116,9 +116,21 @@ async function getQueue(groupId: Id) {
     return { waiting, lastStart: last?.startTime ?? null };
 }
 
+/**
+ * What comes next of those waiting for their turn: members' own Rallies first, oldest
+ * first, then the tasks from packs in mixed order. Not at random: two people who tap
+ * "Start" at the same moment have to get the same one.
+ */
+function nextInLine({ waiting, lastStart }: Awaited<ReturnType<typeof getQueue>>) {
+    const inLine = waiting.filter(({ startOn }) => !startOn);
+    const own = inLine.find(({ templateId }) => !templateId);
+    return own ?? inLine[(lastStart?.getTime() ?? 0) % inLine.length];
+}
+
 /** Start what has its day today, and the next in line when the group's rhythm says so. */
 async function startDue(group: GroupDocument, now: Date): Promise<void> {
-    const { waiting, lastStart } = await getQueue(group._id);
+    const queue = await getQueue(group._id);
+    const { waiting, lastStart } = queue;
     const start = (rally: RallyDocument) =>
         startRally(rally, group, { now, submissionEnd: jobRun(now, rally.lengthInDays) });
 
@@ -127,7 +139,7 @@ async function startDue(group: GroupDocument, now: Date): Promise<void> {
     if (dated.length > 0) return;
 
     const { everyDays } = group.features.rallies.settings;
-    const next = waiting.find(({ startOn }) => !startOn);
+    const next = nextInLine(queue);
     if (!next || everyDays === null) return;
     if (lastStart && !isDue(jobRun(lastStart, everyDays), now)) return;
 
@@ -187,7 +199,7 @@ export async function getActiveRallies(
     return { rallies, next };
 }
 
-type NewRally = { task: string; lengthInDays: number; startOn?: Date };
+type NewRally = { task: string; lengthInDays: number; startOn?: Date; templateId?: Types.ObjectId };
 
 /**
  * Create a new rally for a group. With authorization and points
@@ -226,6 +238,7 @@ export async function createRally(
         task: data.task,
         lengthInDays: data.lengthInDays,
         startOn: data.startOn,
+        templateId: data.templateId,
         createdBy,
     });
     await newRally.save();
@@ -237,8 +250,7 @@ export async function createRally(
 /** Start the next in line right now. Does nothing when none is waiting for its turn. */
 export async function startNextRally(group: GroupDocument, startedBy?: string): Promise<void> {
     const now = new Date();
-    const { waiting } = await getQueue(group._id);
-    const next = waiting.find(({ startOn }) => !startOn);
+    const next = nextInLine(await getQueue(group._id));
     if (!next) return;
 
     // The rest of today comes on top: one day is never just a few hours.

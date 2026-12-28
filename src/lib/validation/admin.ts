@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PairingKeySource, PairingMode, QuestionType } from "@/types/models/question";
-import { QuestionPackStatus } from "@/types/models/questionPack";
+import { PackType, QuestionPackStatus } from "@/types/models/questionPack";
 
 export const UpdatePackSchema = z
     .object({
@@ -34,6 +34,23 @@ export const BulkCreateTemplatesSchema = z.object({
                 .optional(),
         })
     ),
+});
+
+/** The same upload with tasks for Rallies instead of questions. */
+export const CreateRallyPackSchema = BulkCreateTemplatesSchema.extend({
+    templates: z
+        .array(
+            z.object({
+                task: z.string().trim().min(1).max(300),
+                lengthInDays: z.number().int().min(1).max(14),
+            })
+        )
+        .min(1),
+});
+
+export const GroupPacksQuerySchema = z.object({
+    // Older versions of the app send nothing and only know questions.
+    type: z.enum(PackType).default(PackType.Question),
 });
 
 export const AddPackToGroupSchema = z.object({

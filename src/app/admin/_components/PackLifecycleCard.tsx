@@ -11,7 +11,7 @@ import { Layers, Trash2 } from "lucide-react";
 import useSWR from "swr";
 import fetcher from "@/lib/fetcher";
 import type { QuestionPackDTO } from "@/types/models/questionPack";
-import { QuestionPackStatus } from "@/types/models/questionPack";
+import { PackType, QuestionPackStatus } from "@/types/models/questionPack";
 
 type StatusAction =
     | { label: "Deprecate"; next: QuestionPackStatus.Deprecated }
@@ -150,7 +150,10 @@ export default function PackLifecycleCard() {
                                     {pack.packId}
                                 </p>
                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                                    <span>{pack.questionCount} questions</span>
+                                    <span>
+                                        {pack.questionCount}{" "}
+                                        {pack.type === PackType.Rally ? "tasks" : "questions"}
+                                    </span>
                                     {pack.category && <span>· {pack.category}</span>}
                                 </div>
                             </div>
@@ -188,9 +191,9 @@ export default function PackLifecycleCard() {
                                         <>
                                             Permanently deletes the pack and all{" "}
                                             {pack.questionCount} of its templates, and removes it
-                                            from every group that has it. Questions already created
-                                            from this pack remain, but their templateId will no
-                                            longer resolve.
+                                            from every group that has it. Questions and Rallies
+                                            already created from this pack remain, but their
+                                            templateId will no longer resolve.
                                         </>
                                     }
                                     confirmLabel="Delete"

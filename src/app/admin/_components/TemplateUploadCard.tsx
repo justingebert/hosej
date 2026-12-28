@@ -64,8 +64,13 @@ export default function TemplateUploadCard() {
             return;
         }
 
+        // Tasks for Rallies are { task, lengthInDays }. The server checks them.
+        const isRallyPack = Array.isArray(templates) && !!templates[0]?.task;
+
         // Validate templates on frontend before sending
-        const validationResult = validateTemplates(templates);
+        const validationResult = isRallyPack
+            ? { valid: true, errors: [] }
+            : validateTemplates(templates);
         if (!validationResult.valid) {
             toast({
                 title: "Validation Error",
@@ -81,7 +86,10 @@ export default function TemplateUploadCard() {
 
         setUploading(true);
         try {
-            const response = await fetch("/api/admin/question-templates/bulk", {
+            const url = isRallyPack
+                ? "/api/admin/rally-packs"
+                : "/api/admin/question-templates/bulk";
+            const response = await fetch(url, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -136,7 +144,7 @@ export default function TemplateUploadCard() {
             <CardHeader>
                 <div className="flex items-center gap-2">
                     <div>
-                        <CardTitle>Upload Question Templates</CardTitle>
+                        <CardTitle>Upload Questions or Rally Tasks</CardTitle>
                     </div>
                 </div>
             </CardHeader>

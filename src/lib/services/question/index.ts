@@ -14,6 +14,7 @@ export {
 
 export {
     createTemplatesFromArray,
+    createRallyPack,
     addTemplatePackToGroup,
     validateTemplates,
     formatValidationErrors,

@@ -35,6 +35,7 @@ const rallySchema = new mongoose.Schema<IRally>(
         lengthInDays: { type: Number, required: true },
         startOn: { type: Date, default: null },
         createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        templateId: { type: mongoose.Schema.Types.ObjectId, ref: "RallyTemplate" },
         chat: { type: mongoose.Schema.Types.ObjectId, ref: "Chat" },
     },
     { timestamps: true }

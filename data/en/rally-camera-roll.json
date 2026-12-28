@@ -1,0 +1,42 @@
+[
+    {
+        "task": "Your favorite photo from last month",
+        "lengthInDays": 2
+    },
+    {
+        "task": "Your latest screenshot",
+        "lengthInDays": 2
+    },
+    {
+        "task": "A photo that looks very suspicious without context",
+        "lengthInDays": 2
+    },
+    {
+        "task": "The oldest photo on your phone",
+        "lengthInDays": 2
+    },
+    {
+        "task": "A photo from our group chat that deserves a frame",
+        "lengthInDays": 2
+    },
+    {
+        "task": "Your favorite meme",
+        "lengthInDays": 2
+    },
+    {
+        "task": "You as a kid. The cuter, the better",
+        "lengthInDays": 3
+    },
+    {
+        "task": "The oldest photo of you with someone from this group",
+        "lengthInDays": 3
+    },
+    {
+        "task": "Your best costume from back in the day",
+        "lengthInDays": 3
+    },
+    {
+        "task": "The best photo from a night out with us",
+        "lengthInDays": 3
+    }
+]

@@ -1,8 +1,9 @@
 import mongoose from "mongoose";
-import { QuestionPackStatus, type IQuestionPack } from "@/types/models/questionPack";
+import { PackType, QuestionPackStatus, type IQuestionPack } from "@/types/models/questionPack";
 
 const questionPackSchema = new mongoose.Schema<IQuestionPack>({
     packId: { type: String, required: true },
+    type: { type: String, enum: Object.values(PackType), default: PackType.Question },
     name: { type: String, required: true },
     description: { type: String, default: "" },
     category: { type: String, default: "" },

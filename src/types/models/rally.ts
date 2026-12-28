@@ -43,7 +43,10 @@ export interface IRally {
     lengthInDays: number;
     /** Starts on this day, whatever else is running. Without it, it waits for its turn. */
     startOn: Date | null;
-    createdBy: Types.ObjectId;
+    /** Empty when nobody wrote it: it comes from a pack or is the group's first. */
+    createdBy?: Types.ObjectId;
+    /** The task of a pack it was made from. */
+    templateId?: Types.ObjectId;
     chat: Types.ObjectId;
     createdAt: Date;
     updatedAt: Date;
