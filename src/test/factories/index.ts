@@ -90,6 +90,7 @@ export type RallyOverrides = Partial<{
     status: RallyStatus;
     lengthInDays: number;
     createdBy: Types.ObjectId;
+    templateId: Types.ObjectId;
     startTime: Date | null;
     submissions: unknown[];
 }>;

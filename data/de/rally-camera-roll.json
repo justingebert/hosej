@@ -1,0 +1,42 @@
+[
+    {
+        "task": "Dein Lieblingsfoto aus dem letzten Monat",
+        "lengthInDays": 2
+    },
+    {
+        "task": "Dein letzter Screenshot",
+        "lengthInDays": 2
+    },
+    {
+        "task": "Ein Foto, das ohne Kontext sehr verdächtig aussieht",
+        "lengthInDays": 2
+    },
+    {
+        "task": "Das älteste Foto auf deinem Handy",
+        "lengthInDays": 2
+    },
+    {
+        "task": "Ein Foto aus unserem Gruppenchat, das man einrahmen sollte",
+        "lengthInDays": 2
+    },
+    {
+        "task": "Dein Lieblingsmeme",
+        "lengthInDays": 2
+    },
+    {
+        "task": "Du als Kind. Je süßer, desto besser",
+        "lengthInDays": 3
+    },
+    {
+        "task": "Das älteste Foto von dir mit jemandem aus der Gruppe",
+        "lengthInDays": 3
+    },
+    {
+        "task": "Dein bestes Kostüm von früher",
+        "lengthInDays": 3
+    },
+    {
+        "task": "Das beste Foto von einem Abend mit uns",
+        "lengthInDays": 3
+    }
+]

@@ -38,6 +38,7 @@ export interface IGroupFeatures {
         settings: {
             /** Days from one start to the next. `null`: only by hand. */
             everyDays: number | null;
+            packs: string[];
             /** Do nothing anymore. Older versions of the app still show and send them. */
             rallyCount: number;
             rallyGapDays: number;

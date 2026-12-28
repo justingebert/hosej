@@ -7,16 +7,17 @@ import {
     assertGroupAdminOrGlobalAdmin,
 } from "@/lib/services/user/admin";
 import { addTemplatePackToGroup, getGroupPacks } from "@/lib/services/question";
-import { parseBody } from "@/lib/validation/parseBody";
-import { AddPackToGroupSchema } from "@/lib/validation/admin";
+import { parseBody, parseQuery } from "@/lib/validation/parseBody";
+import { AddPackToGroupSchema, GroupPacksQuerySchema } from "@/lib/validation/admin";
 
 export const GET = withAuthAndErrors(
     async (
-        _req: NextRequest,
+        req: NextRequest,
         { params, userId }: AuthedContext<{ params: { groupId: string } }>
     ) => {
         await assertGroupAccessOrGlobalAdmin(userId, params.groupId);
-        const packs = await getGroupPacks(params.groupId);
+        const { type } = parseQuery(req.nextUrl.searchParams, GroupPacksQuerySchema);
+        const packs = await getGroupPacks(params.groupId, type);
         return NextResponse.json(packs, { status: 200 });
     }
 );

@@ -1,0 +1,58 @@
+[
+    {
+        "task": "Stell ein berühmtes Bild nach",
+        "lengthInDays": 3
+    },
+    {
+        "task": "Das schlechteste Selfie, das du hinkriegst",
+        "lengthInDays": 3
+    },
+    {
+        "task": "Das Cover deines ersten Albums",
+        "lengthInDays": 3
+    },
+    {
+        "task": "Dein Gesicht beim Blick aufs Konto",
+        "lengthInDays": 3
+    },
+    {
+        "task": "Dein Update der Woche für uns",
+        "lengthInDays": 5
+    },
+    {
+        "task": "Das traurigste Essen deiner Woche",
+        "lengthInDays": 5
+    },
+    {
+        "task": "Dein Schreibtisch, bitte nicht vorher aufräumen",
+        "lengthInDays": 5
+    },
+    {
+        "task": "Der schönste Himmel der Woche",
+        "lengthInDays": 5
+    },
+    {
+        "task": "Der Blick aus deinem Fenster",
+        "lengthInDays": 5
+    },
+    {
+        "task": "Das am schlechtesten geparkte Auto",
+        "lengthInDays": 7
+    },
+    {
+        "task": "Ein Schild, das keinen Sinn ergibt",
+        "lengthInDays": 7
+    },
+    {
+        "task": "Das Hässlichste, was man in einem Laden kaufen kann",
+        "lengthInDays": 7
+    },
+    {
+        "task": "Der beste Sticker oder das beste Graffiti",
+        "lengthInDays": 7
+    },
+    {
+        "task": "Ein Moment, den es nur in deiner Stadt gibt",
+        "lengthInDays": 7
+    }
+]

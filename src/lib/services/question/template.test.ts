@@ -4,6 +4,7 @@ import { Types } from "mongoose";
 import { setupTestDb, teardownTestDb, clearCollections } from "@/test/db";
 import { makeUser, makeGroup } from "@/test/factories";
 import {
+    createRallyPack,
     createTemplatesFromArray,
     addTemplatePackToGroup,
     getAvailablePacks,
@@ -16,10 +17,12 @@ import {
 import QuestionTemplate from "@/db/models/QuestionTemplate";
 import QuestionPack from "@/db/models/QuestionPack";
 import Question from "@/db/models/Question";
+import Rally from "@/db/models/Rally";
+import RallyTemplate from "@/db/models/RallyTemplate";
 import Group from "@/db/models/Group";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/api/errorHandling";
 import { QuestionType } from "@/types/models/question";
-import { QuestionPackStatus } from "@/types/models/questionPack";
+import { PackType, QuestionPackStatus } from "@/types/models/questionPack";
 
 beforeAll(setupTestDb);
 afterAll(teardownTestDb);
@@ -508,5 +511,93 @@ describe("deletePack", () => {
 
     it("throws NotFoundError when pack missing", async () => {
         await expect(deletePack("ghost")).rejects.toThrow(NotFoundError);
+    });
+});
+
+describe("Rally packs", () => {
+    const TASKS = [
+        { task: "Your latest screenshot", lengthInDays: 2 },
+        { task: "The worst parked car", lengthInDays: 7 },
+    ];
+    const newGroup = async () => {
+        const admin = await makeUser();
+        return makeGroup({ admin: admin._id });
+    };
+    const packsOf = async (id: Types.ObjectId) => (await Group.findById(id))!.features;
+
+    it("puts its tasks in line, with their days and nobody as the writer", async () => {
+        const group = await newGroup();
+        await createRallyPack("rally-a-v1-en", TASKS, { name: "A" });
+
+        await addTemplatePackToGroup(group._id, "rally-a-v1-en");
+
+        const rallies = await Rally.find({ groupId: group._id }).sort({ createdAt: 1 });
+        expect(rallies.map(({ task, lengthInDays }) => ({ task, lengthInDays }))).toEqual(TASKS);
+        for (const rally of rallies) {
+            expect(rally.status).toBe("created");
+            expect(rally.createdBy).toBeUndefined();
+            expect(rally.templateId).toBeDefined();
+            expect(rally.chat).toBeDefined();
+        }
+        const { questions, rallies: settings } = await packsOf(group._id);
+        expect([...settings.settings.packs]).toEqual(["rally-a-v1-en"]);
+        expect([...questions.settings.packs]).toEqual([]);
+        expect(await Question.countDocuments({ groupId: group._id })).toBe(0);
+    });
+
+    it("can't be added twice, also not as another version", async () => {
+        const group = await newGroup();
+        await createRallyPack("rally-a-v1-en", TASKS);
+        await createRallyPack("rally-a-v2-en", TASKS);
+        await addTemplatePackToGroup(group._id, "rally-a-v1-en");
+
+        await expect(addTemplatePackToGroup(group._id, "rally-a-v2-en")).rejects.toThrow(
+            ConflictError
+        );
+        expect(await Rally.countDocuments({ groupId: group._id })).toBe(2);
+    });
+
+    it("never changes after it was uploaded, and shares its names with question packs", async () => {
+        await createRallyPack("same-v1-en", TASKS);
+        await expect(createRallyPack("same-v1-en", TASKS)).rejects.toThrow(ConflictError);
+        await expect(
+            createTemplatesFromArray("same-v1-en", [
+                { category: "fun", questionType: QuestionType.Text, question: "Q?" },
+            ])
+        ).rejects.toThrow(ConflictError);
+    });
+
+    it("lists each kind on its own; packs without a type are questions", async () => {
+        const group = await newGroup();
+        await createRallyPack("rally-a-v1-de", TASKS, { tags: ["de"] });
+        await createRallyPack("rally-a-v1-en", TASKS, { tags: ["en"] });
+        // As the packs from before Rally packs are stored.
+        await QuestionPack.collection.insertOne({
+            packId: "old-pack",
+            name: "Old",
+            tags: [],
+            status: QuestionPackStatus.Active,
+        } as never);
+
+        const ids = async (type?: PackType) =>
+            (await getGroupPacks(group._id.toString(), type)).map(({ packId }) => packId);
+
+        expect(await ids()).toEqual(["old-pack"]);
+        expect(await ids(PackType.Rally)).toEqual(["rally-a-v1-de"]);
+    });
+
+    it("is deleted with its tasks and taken out of the groups; Rallies stay", async () => {
+        const group = await newGroup();
+        await createRallyPack("rally-a-v1-en", TASKS);
+        await addTemplatePackToGroup(group._id, "rally-a-v1-en");
+
+        expect(await deletePack("rally-a-v1-en")).toEqual({
+            templatesDeleted: 2,
+            groupsUpdated: 1,
+        });
+
+        expect(await RallyTemplate.countDocuments()).toBe(0);
+        expect([...(await packsOf(group._id)).rallies.settings.packs]).toEqual([]);
+        expect(await Rally.countDocuments({ groupId: group._id })).toBe(2);
     });
 });

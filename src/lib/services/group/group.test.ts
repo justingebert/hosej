@@ -412,6 +412,11 @@ describe("getGroupStats", () => {
 
         await makeRally({ groupId: group._id, status: RallyStatus.Completed });
         await makeRally({ groupId: group._id, status: RallyStatus.Created });
+        await makeRally({
+            groupId: group._id,
+            status: RallyStatus.Created,
+            templateId: new Types.ObjectId(),
+        });
 
         await makeJukebox({ groupId: group._id });
 

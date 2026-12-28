@@ -102,8 +102,8 @@ const STARTER_PACK_BY_LANGUAGE: Record<GroupLanguage, string> = {
 };
 //TODO move to config
 const STARTER_RALLY_TASK_BY_LANGUAGE: Record<GroupLanguage, string> = {
-    de: "Geilstes Essen der Woche",
-    en: "Best meal of the week",
+    de: "Das lustigste Foto in deiner Galerie, ohne Erklärung",
+    en: "The funniest photo on your phone, no explanation",
 };
 
 export async function createGroup(
@@ -135,7 +135,7 @@ export async function createGroup(
     //activate stating rally
     await createRally(newGroup._id, {
         task: STARTER_RALLY_TASK_BY_LANGUAGE[language],
-        lengthInDays: 5,
+        lengthInDays: 2,
     });
     await startNextRally(newGroup, userId);
 
@@ -353,7 +353,8 @@ export async function getGroupStats(userId: string, groupId: string): Promise<Gr
             { $sort: { name: 1 } },
         ]),
         Rally.countDocuments({ groupId, status: { $in: FINISHED_RALLY } }),
-        Rally.countDocuments({ groupId, status: RallyStatus.Created }),
+        // What members wrote, not the many tasks a pack puts in line.
+        Rally.countDocuments({ groupId, status: RallyStatus.Created, templateId: null }),
         // Rally wins: only a clear first place counts, so no ties and no rallies without votes
         Rally.aggregate([
             { $match: { groupId: objectId, status: { $in: FINISHED_RALLY } } },

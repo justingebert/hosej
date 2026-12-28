@@ -360,6 +360,32 @@ describe("activateRallies", () => {
         expect(result.rallies).toHaveLength(1);
     });
 
+    it("takes what members wrote before anything from a pack, and stays with one pick", async () => {
+        const admin = await makeUser();
+        const group = await makeGroup({
+            admin: admin._id,
+            members: [{ user: admin._id, name: "A" }],
+        });
+        const waiting = { groupId: group._id, status: RallyStatus.Created };
+        const fromPack = () => makeRally({ ...waiting, templateId: new Types.ObjectId() });
+        for (let i = 0; i < 5; i++) await fromPack();
+        const own = await makeRally(waiting);
+        const activate = () => activateRallies(admin._id.toString(), group._id.toString());
+
+        const [first] = (await activate()).rallies;
+        expect(first._id).toEqual(own._id);
+
+        // Two people at the same moment: still only one Rally from the pack.
+        await Rally.updateOne({ _id: own._id }, { status: RallyStatus.Results });
+        await Promise.all([activate(), activate()]);
+        const running = await Rally.find({
+            groupId: group._id,
+            status: RallyStatus.Submission,
+        });
+        expect(running).toHaveLength(1);
+        expect(running[0].templateId).toBeDefined();
+    });
+
     it("starts none while one is running", async () => {
         const admin = await makeUser();
         const group = await makeGroup({

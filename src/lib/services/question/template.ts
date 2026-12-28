@@ -1,10 +1,12 @@
 import QuestionTemplate from "@/db/models/QuestionTemplate";
 import QuestionPack from "@/db/models/QuestionPack";
+import RallyTemplate from "@/db/models/RallyTemplate";
 import Group from "@/db/models/Group";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/api/errorHandling";
 import type { QuestionType } from "@/types/models/question";
-import { QuestionPackStatus, type IQuestionPack } from "@/types/models/questionPack";
+import { PackType, QuestionPackStatus, type IQuestionPack } from "@/types/models/questionPack";
 import { GROUP_LANGUAGES } from "@/types/models/group";
+import { createRally } from "@/lib/services/rally";
 import { createQuestionFromTemplate } from "./question";
 import { validateTemplates } from "./validateTemplateQuestions";
 import type { Types } from "mongoose";
@@ -45,6 +47,54 @@ export async function getLatestPackId(packId: string): Promise<string> {
 
 // ─── Template CRUD ──────────────────────────────────────────────────────────
 
+type PackMeta = { name?: string; description?: string; category?: string; tags?: string[] };
+
+async function assertNewPackId(packId: string): Promise<void> {
+    if (!packId || packId.trim() === "") {
+        throw new ValidationError("packId is required and cannot be empty");
+    }
+    const taken =
+        (await QuestionTemplate.exists({ packId })) || (await RallyTemplate.exists({ packId }));
+    if (taken) {
+        throw new ConflictError(`Pack "${packId}" already exists, upload the next version instead`);
+    }
+}
+
+/** Call it after all templates are in, so that a pack is never offered half empty. */
+async function savePack(packId: string, type: PackType, count: number, meta?: PackMeta) {
+    await QuestionPack.findOneAndUpdate(
+        { packId },
+        {
+            $set: {
+                packId,
+                type,
+                name: meta?.name || packId,
+                description: meta?.description || "",
+                category: meta?.category || "",
+                tags: meta?.tags ?? [],
+                questionCount: count,
+            },
+            $setOnInsert: { status: QuestionPackStatus.Active },
+        },
+        { upsert: true }
+    );
+}
+
+export async function createRallyPack(
+    packId: string,
+    tasks: { task: string; lengthInDays: number }[],
+    packMeta?: PackMeta
+): Promise<{ loaded: number }> {
+    if (tasks.length === 0) throw new ValidationError("A pack needs at least one task");
+    await assertNewPackId(packId);
+
+    const inserted = await RallyTemplate.insertMany(
+        tasks.map(({ task, lengthInDays }) => ({ packId, task: task.trim(), lengthInDays }))
+    );
+    await savePack(packId, PackType.Rally, inserted.length, packMeta);
+    return { loaded: inserted.length };
+}
+
 export async function createTemplatesFromArray(
     packId: string,
     templates: {
@@ -60,7 +110,7 @@ export async function createTemplatesFromArray(
             values: string[];
         };
     }[],
-    packMeta?: { name?: string; description?: string; category?: string; tags?: string[] }
+    packMeta?: PackMeta
 ): Promise<{
     loaded: number;
     errors: { index: number; field: string; message: string }[];
@@ -78,9 +128,7 @@ export async function createTemplatesFromArray(
         };
     }
 
-    if (await QuestionTemplate.exists({ packId })) {
-        throw new ConflictError(`Pack "${packId}" already exists, upload the next version instead`);
-    }
+    await assertNewPackId(packId);
 
     // Build all documents upfront, then insert atomically
     const docs = templates.map((t) => ({
@@ -95,26 +143,13 @@ export async function createTemplatesFromArray(
 
     const inserted = await QuestionTemplate.insertMany(docs);
 
-    // Only create/update the QuestionPack after all templates succeeded
-    const totalCount = await QuestionTemplate.countDocuments({ packId });
-    await QuestionPack.findOneAndUpdate(
-        { packId },
-        {
-            $set: {
-                packId,
-                name: packMeta?.name || packId,
-                description: packMeta?.description || "",
-                category: packMeta?.category || "",
-                tags: packMeta?.tags ?? [],
-                questionCount: totalCount,
-            },
-            $setOnInsert: { status: QuestionPackStatus.Active },
-        },
-        { upsert: true }
-    );
+    await savePack(packId, PackType.Question, inserted.length, packMeta);
 
     return { loaded: inserted.length, errors: [] };
 }
+
+const packsField = (type: PackType) =>
+    `features.${type === PackType.Rally ? "rallies" : "questions"}.settings.packs`;
 
 export async function addTemplatePackToGroup(
     groupId: string | Types.ObjectId,
@@ -134,14 +169,17 @@ export async function addTemplatePackToGroup(
         throw new NotFoundError("Group not found");
     }
 
-    const existingPacks = group.features.questions.settings.packs || [];
+    const isRally = pack.type === PackType.Rally;
+    const { questions, rallies } = group.features;
+    const existingPacks = (isRally ? rallies : questions).settings.packs || [];
     if (existingPacks.some((id) => withoutVersion(id) === withoutVersion(packId))) {
         throw new ConflictError(`Pack "${packId}" is already added to this group`);
     }
 
-    const templates = await QuestionTemplate.find({ packId });
+    const templates = isRally ? [] : await QuestionTemplate.find({ packId });
+    const tasks = isRally ? await RallyTemplate.find({ packId }) : [];
 
-    if (templates.length === 0) {
+    if (templates.length + tasks.length === 0) {
         throw new NotFoundError(`No templates found for pack "${packId}"`);
     }
 
@@ -154,8 +192,12 @@ export async function addTemplatePackToGroup(
     // every question in the pack — which nothing can undo, as there is no
     // remove-pack endpoint.
     await Group.findByIdAndUpdate(groupId, {
-        $push: { "features.questions.settings.packs": packId },
+        $push: { [packsField(pack.type)]: packId },
     });
+
+    for (const { _id, task, lengthInDays } of tasks) {
+        await createRally(groupId, { task, lengthInDays, templateId: _id });
+    }
 
     for (const template of templates) {
         await createQuestionFromTemplate(
@@ -185,19 +227,23 @@ export async function getAllPacks(): Promise<IQuestionPack[]> {
 }
 
 export async function getGroupPacks(
-    groupId: string
+    groupId: string,
+    type = PackType.Question
 ): Promise<(IQuestionPack & { added: boolean })[]> {
     const group = await Group.findById(groupId);
     if (!group) {
         throw new NotFoundError("Group not found");
     }
 
-    const addedPacks = group.features.questions.settings.packs || [];
+    const { questions, rallies } = group.features;
+    const isRally = type === PackType.Rally;
+    const addedPacks = (isRally ? rallies : questions).settings.packs || [];
     const otherLanguages = GROUP_LANGUAGES.filter((l) => l !== group.language);
 
     // Active packs that aren't tagged with another language, plus any packs the
     // group already has (even if deprecated/archived or cross-language).
     const visiblePacks = await QuestionPack.find({
+        type: isRally ? PackType.Rally : { $ne: PackType.Rally },
         $or: [
             {
                 status: QuestionPackStatus.Active,
@@ -273,6 +319,7 @@ export async function updatePack(
 
 /**
  * Hard-delete a pack and its templates, and remove the pack reference from all groups.
+ * Waiting Rallies from the pack stay too.
  * Historical Question.templateId values are left dangling by design — they stay as
  * metadata on past questions but no longer resolve to a template.
  */
@@ -285,12 +332,14 @@ export async function deletePack(packId: string): Promise<{
         throw new NotFoundError(`Pack "${packId}" not found`);
     }
 
-    const templateResult = await QuestionTemplate.deleteMany({ packId });
+    const templates = { packId };
+    const templateResult =
+        pack.type === PackType.Rally
+            ? await RallyTemplate.deleteMany(templates)
+            : await QuestionTemplate.deleteMany(templates);
 
-    const groupResult = await Group.updateMany(
-        { "features.questions.settings.packs": packId },
-        { $pull: { "features.questions.settings.packs": packId } }
-    );
+    const field = packsField(pack.type);
+    const groupResult = await Group.updateMany({ [field]: packId }, { $pull: { [field]: packId } });
 
     await QuestionPack.deleteOne({ packId });
 

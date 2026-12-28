@@ -1,0 +1,58 @@
+[
+    {
+        "task": "Recreate a famous picture",
+        "lengthInDays": 3
+    },
+    {
+        "task": "The worst selfie you can take",
+        "lengthInDays": 3
+    },
+    {
+        "task": "The cover of your first album",
+        "lengthInDays": 3
+    },
+    {
+        "task": "Your face when you check your bank account",
+        "lengthInDays": 3
+    },
+    {
+        "task": "Your update of the week for us",
+        "lengthInDays": 5
+    },
+    {
+        "task": "The saddest meal of your week",
+        "lengthInDays": 5
+    },
+    {
+        "task": "Your desk, no tidying up first",
+        "lengthInDays": 5
+    },
+    {
+        "task": "The best sky of the week",
+        "lengthInDays": 5
+    },
+    {
+        "task": "The view from your window",
+        "lengthInDays": 5
+    },
+    {
+        "task": "The worst parked car",
+        "lengthInDays": 7
+    },
+    {
+        "task": "A sign that makes no sense",
+        "lengthInDays": 7
+    },
+    {
+        "task": "The ugliest thing you can buy in a store",
+        "lengthInDays": 7
+    },
+    {
+        "task": "The best sticker or graffiti",
+        "lengthInDays": 7
+    },
+    {
+        "task": "A moment that only happens in your city",
+        "lengthInDays": 7
+    }
+]
