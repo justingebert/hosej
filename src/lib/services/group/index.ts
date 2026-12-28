@@ -17,3 +17,4 @@ export {
     getGroupStats,
     getGroupHistory,
 } from "./group";
+export { getHistoryEntries } from "./history";

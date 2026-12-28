@@ -1,5 +1,6 @@
 export {
     getActiveRallies,
+    getFinishedRally,
     processRallyStateTransitions,
     createRallyByUser,
     createRally,
