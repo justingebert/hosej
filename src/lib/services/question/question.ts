@@ -239,7 +239,11 @@ export async function getActiveQuestions(
         groupId,
         used: true,
         active: true,
-    }).lean();
+    })
+        .sort({ createdAt: 1 })
+        .lean();
+    // The members' own first, as they were picked. `usedAt` can't tell: it is often the same.
+    questions.sort((a, b) => Number(!!b.submittedBy) - Number(!!a.submittedBy));
 
     if (!questions || questions.length === 0) {
         return { questions: [], completionPercentage: 0 };
