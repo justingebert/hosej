@@ -1,4 +1,5 @@
 import Group from "@/db/models/Group";
+import Question from "@/db/models/Question";
 import User from "@/db/models/User";
 import type { Types } from "mongoose";
 import type { HydratedDocument } from "mongoose";
@@ -106,19 +107,15 @@ export async function removeMember(
  * Calculates and updates streak for a member based on their participation.
  * - Streak increments if points were given yesterday
  * - Streak stays same if points already given today
- * - Streak continues if no questions were available
+ * - Streak continues if no question came between the last points and today
  * - Streak resets to 1 otherwise
  */
 function calculateStreak(
     member: IGroupMember,
     today: Date,
     yesterday: Date,
-    lastQuestionDate: Date | null
+    lastQuestionBeforeToday: Date | undefined
 ): number {
-    const normalizedLastQuestionDate = lastQuestionDate
-        ? new Date(new Date(lastQuestionDate).setHours(0, 0, 0, 0))
-        : new Date(0);
-
     if (member.lastPointDate && member.lastPointDate.toDateString() === yesterday.toDateString()) {
         // Increment streak if last points were given yesterday
         return member.streak + 1;
@@ -130,9 +127,10 @@ function calculateStreak(
     }
 
     if (
-        !lastQuestionDate ||
-        (normalizedLastQuestionDate <= yesterday &&
-            member.lastPointDate?.toDateString() === normalizedLastQuestionDate.toDateString())
+        !lastQuestionBeforeToday ||
+        (member.lastPointDate &&
+            member.lastPointDate >=
+                new Date(new Date(lastQuestionBeforeToday).setHours(0, 0, 0, 0)))
     ) {
         // No questions available, continue the streak
         return member.streak + 1;
@@ -162,8 +160,6 @@ export async function addPointsToMember(
     const yesterday = new Date(today);
     yesterday.setDate(today.getDate() - 1);
 
-    const lastQuestionDate = group.features.questions.settings.lastQuestionDate;
-
     const memberEntry = group.members.find(
         (member: IGroupMember) => member.user.toString() === userId.toString()
     );
@@ -172,8 +168,13 @@ export async function addPointsToMember(
         throw new Error("Member not found in group");
     }
 
+    const lastQuestion = await Question.findOne({
+        groupId: group._id,
+        usedAt: { $lt: today },
+    }).sort({ usedAt: -1 });
+
     memberEntry.points += points;
-    memberEntry.streak = calculateStreak(memberEntry, today, yesterday, lastQuestionDate);
+    memberEntry.streak = calculateStreak(memberEntry, today, yesterday, lastQuestion?.usedAt);
     memberEntry.lastPointDate = today;
 
     await group.save();

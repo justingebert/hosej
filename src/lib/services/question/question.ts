@@ -242,7 +242,7 @@ export async function getActiveQuestions(
     })
         .sort({ createdAt: 1 })
         .lean();
-    // The members' own first, as they were picked. `usedAt` can't tell: it is often the same.
+    // The members' own first, as they were picked.
     questions.sort((a, b) => Number(!!b.submittedBy) - Number(!!a.submittedBy));
 
     if (!questions || questions.length === 0) {
