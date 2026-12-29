@@ -173,6 +173,8 @@ function useToast() {
 
     React.useEffect(() => {
         listeners.push(setState);
+        // A page that toasts while it loads does so before this listener exists.
+        setState(memoryState);
         return () => {
             const index = listeners.indexOf(setState);
             if (index > -1) {
