@@ -1,11 +1,13 @@
 /** One line in a group's history. */
 export type HistoryEntry = {
-    type: "question" | "rally";
+    type: "question" | "rally" | "photobooth";
     _id: string;
-    /** The question, or the Rally's task. */
+    /** The question, the Rally's task, or "Photobooth". */
     title: string;
-    /** The day the question was asked, or the Rally ended. */
+    /** The day the question was asked, the Rally ended or the Photobooth started. */
     date: Date;
     /** A Rally's photo with the most votes. */
     photo?: { _id: string; url: string };
+    /** A Photobooth's first photos. */
+    photos?: { _id: string; url: string }[];
 };

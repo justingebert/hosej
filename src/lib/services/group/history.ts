@@ -1,4 +1,5 @@
 import { Types, type PipelineStage } from "mongoose";
+import Photobooth from "@/db/models/Photobooth";
 import Question from "@/db/models/Question";
 import Rally from "@/db/models/Rally";
 import { generateSignedUrl } from "@/lib/integrations/storage";
@@ -8,15 +9,17 @@ import { RallyStatus } from "@/types/models/rally";
 import { isUserInGroup } from "./group";
 
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
+const PHOTOBOOTH_TITLE = "Photobooth";
 
-export type HistoryKind = QuestionType | "rally";
+export type HistoryKind = QuestionType | "rally" | "photobooth";
 
 type Row = Pick<HistoryEntry, "type" | "title" | "date"> & {
     _id: Types.ObjectId;
     submissions?: { _id: Types.ObjectId; imageKey: string; votes: number }[];
+    photos?: { _id: Types.ObjectId; backKey: string }[];
 };
 
-/** Past questions and finished Rallies in one list, newest first. */
+/** Past questions, finished Rallies and Photobooths in one list, newest first. */
 export async function getHistoryEntries(
     userId: string,
     groupId: string,
@@ -26,6 +29,7 @@ export async function getHistoryEntries(
         search,
         kinds = [],
         writtenBy = [],
+        photobooth = false,
     }: {
         limit: number;
         offset: number;
@@ -34,7 +38,10 @@ export async function getHistoryEntries(
         kinds?: HistoryKind[];
         /** Only questions: nobody sees who wrote a Rally, and for many it isn't known. */
         writtenBy?: string[];
-    }
+        /** Whether the app can show Photobooths. */
+        photobooth?: boolean;
+    },
+    now = new Date()
 ): Promise<HistoryEntry[]> {
     await isUserInGroup(userId, groupId);
 
@@ -43,9 +50,14 @@ export async function getHistoryEntries(
         $regex: search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
         $options: "i",
     };
-    const questionTypes = kinds.filter((kind) => kind !== "rally");
+    const questionTypes = kinds.filter((kind) => kind !== "rally" && kind !== "photobooth");
     const withQuestions = kinds.length === 0 || questionTypes.length > 0;
     const withRallies = (kinds.length === 0 || kinds.includes("rally")) && writtenBy.length === 0;
+    const withPhotobooths =
+        photobooth &&
+        (kinds.length === 0 || kinds.includes("photobooth")) &&
+        writtenBy.length === 0 &&
+        (!search || PHOTOBOOTH_TITLE.toLowerCase().includes(search.toLowerCase()));
 
     const questions: PipelineStage.Match["$match"] = {
         groupId: group,
@@ -63,6 +75,11 @@ export async function getHistoryEntries(
         // Without photos there is nothing to look back at.
         "submissions.0": { $exists: true },
         ...(text && { task: text }),
+    };
+    const photobooths: PipelineStage.Match["$match"] = {
+        groupId: group,
+        closesAt: { $lte: now },
+        "photos.0": { $exists: true },
     };
 
     const rows = await Question.aggregate<Row>([
@@ -103,6 +120,26 @@ export async function getHistoryEntries(
                   },
               ]
             : []),
+        ...(withPhotobooths
+            ? [
+                  {
+                      $unionWith: {
+                          coll: Photobooth.collection.name,
+                          pipeline: [
+                              { $match: photobooths },
+                              {
+                                  $project: {
+                                      type: "photobooth",
+                                      title: PHOTOBOOTH_TITLE,
+                                      date: "$startedAt",
+                                      photos: { $slice: ["$photos", 3] },
+                                  },
+                              },
+                          ],
+                      },
+                  },
+              ]
+            : []),
         // The id keeps the order the same from page to page.
         { $sort: { date: -1, _id: -1 } },
         { $skip: offset },
@@ -110,13 +147,23 @@ export async function getHistoryEntries(
     ]);
 
     return Promise.all(
-        rows.map(async ({ _id, submissions, ...row }) => {
+        rows.map(async ({ _id, submissions, photos, ...row }) => {
             const entry = { ...row, _id: _id.toString() };
+            if (photos) {
+                return {
+                    ...entry,
+                    photos: await Promise.all(photos.map((p) => withUrl(p._id, p.backKey))),
+                };
+            }
             if (!submissions) return entry;
 
             const best = submissions.reduce((a, b) => (b.votes > a.votes ? b : a));
-            const { url } = await generateSignedUrl(best.imageKey, SIGNED_URL_TTL_SECONDS);
-            return { ...entry, photo: { _id: best._id.toString(), url } };
+            return { ...entry, photo: await withUrl(best._id, best.imageKey) };
         })
     );
+}
+
+async function withUrl(_id: Types.ObjectId, key: string) {
+    const { url } = await generateSignedUrl(key, SIGNED_URL_TTL_SECONDS);
+    return { _id: _id.toString(), url };
 }

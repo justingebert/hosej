@@ -1,6 +1,7 @@
 export {
     startDuePhotobooths,
     startPhotobooth,
+    getPhotobooth,
     getLatestPhotobooth,
     addPhotoboothPhoto,
 } from "./photobooth";

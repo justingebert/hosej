@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Types } from "mongoose";
+import mongoose, { type Types } from "mongoose";
 
 vi.mock("@/lib/integrations/storage", () => import("@/test/fakes/storage"));
 vi.mock("@/lib/integrations/expoPush", () => ({ notify: vi.fn() }));
@@ -10,11 +10,21 @@ import ActivityEvent from "@/db/models/ActivityEvent";
 import Chat from "@/db/models/Chat";
 import Group from "@/db/models/Group";
 import Photobooth from "@/db/models/Photobooth";
-import { ConflictError, ForbiddenError, ValidationError } from "@/lib/api/errorHandling";
+import {
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ValidationError,
+} from "@/lib/api/errorHandling";
 import { notify } from "@/lib/integrations/expoPush";
 import { getMissedActivity } from "@/lib/services/activity";
 import { deleteGroup, updateGroup } from "@/lib/services/group";
-import { addPhotoboothPhoto, getLatestPhotobooth, startDuePhotobooths } from "./photobooth";
+import {
+    addPhotoboothPhoto,
+    getLatestPhotobooth,
+    getPhotobooth,
+    startDuePhotobooths,
+} from "./photobooth";
 
 const NOW = new Date("2026-12-29T13:20:00Z");
 const hoursLater = (hours: number) => new Date(NOW.getTime() + hours * 60 * 60 * 1000);
@@ -198,6 +208,37 @@ describe("getLatestPhotobooth", () => {
         const stranger = await makeUser();
         await expect(getLatestPhotobooth(stranger._id.toString(), groupId)).rejects.toThrow(
             ForbiddenError
+        );
+    });
+});
+
+describe("getPhotobooth", () => {
+    it("opens an old one, also when there is a newer one", async () => {
+        const { group, groupId, photoboothId, mia, leo } = await openPhotobooth();
+        await addPhotoboothPhoto(leo, groupId, photoboothId, photoOf(groupId), hoursLater(1));
+        // Still open, and Mia hasn't sent hers.
+        expect((await getPhotobooth(mia, groupId, photoboothId, hoursLater(2))).photos).toBeNull();
+
+        await setNext(group._id, hoursLater(48));
+        await startDuePhotobooths(hoursLater(48));
+
+        const old = await getPhotobooth(mia, groupId, photoboothId, hoursLater(49));
+        expect(old._id.toString()).toBe(photoboothId);
+        expect(old.photos).toHaveLength(1);
+        expect(old.chat).not.toBeNull();
+    });
+
+    it("is only for members, and only in its own group", async () => {
+        const { groupId, photoboothId, mia } = await openPhotobooth();
+        const stranger = (await makeUser())._id.toString();
+        await expect(getPhotobooth(stranger, groupId, photoboothId)).rejects.toThrow(
+            ForbiddenError
+        );
+        const other = await makeGroup({
+            members: [{ user: new mongoose.Types.ObjectId(mia), name: "Mia" }],
+        });
+        await expect(getPhotobooth(mia, other._id.toString(), photoboothId)).rejects.toThrow(
+            NotFoundError
         );
     });
 });
