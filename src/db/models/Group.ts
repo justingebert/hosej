@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import type { Model } from "mongoose";
 import type { IGroup, IGroupMember, IGroupMethods } from "@/types/models/group";
-import { GROUP_LANGUAGES } from "@/types/models/group";
+import { GROUP_LANGUAGES, PACK_QUESTIONS } from "@/types/models/group";
 import { addPointsToMember } from "@/lib/services/group";
 import { generateInviteCode } from "@/lib/services/group/inviteCode";
 
@@ -39,6 +39,7 @@ const groupSchema = new mongoose.Schema<
         questions: {
             settings: {
                 questionCount: { type: Number, default: 1 },
+                packQuestions: { type: String, enum: PACK_QUESTIONS, default: "ifNeeded" },
                 lastQuestionDate: { type: Date, default: null },
                 packs: { type: [String], default: [] },
             },

@@ -24,6 +24,7 @@ import Group from "@/db/models/Group";
 import { resetStorageFake } from "@/test/fakes/storage";
 import { NotFoundError, ValidationError } from "@/lib/api/errorHandling";
 import { VOTED_QUESTION_POINTS } from "@/lib/utils/POINT_CONFIG";
+import type { IGroupFeatures, PackQuestions } from "@/types/models/group";
 import { PairingKeySource, PairingMode, QuestionType } from "@/types/models/question";
 
 beforeAll(setupTestDb);
@@ -1139,33 +1140,89 @@ describe("activateSmartQuestions", () => {
         expect(reloaded?.active).toBe(false);
     });
 
-    it("activates one custom + one template question", async () => {
+    /** A group with questions waiting: "own 1" and "pack 1" are the oldest of their kind. */
+    async function waiting(
+        own: number,
+        fromPacks: number,
+        settings: Partial<IGroupFeatures["questions"]["settings"]> = {}
+    ) {
         const user = await makeUser();
-        const group = await makeGroup({
-            admin: user._id,
-            members: [{ user: user._id, name: "U" }],
-        });
-        const customQ = await makeQuestion({
-            groupId: group._id,
-            submittedBy: user._id,
-            used: false,
-            active: false,
-        });
-        const templateQ = await makeQuestion({
-            groupId: group._id,
-            submittedBy: undefined,
-            used: false,
-            active: false,
-        });
+        const group = await makeGroup({ admin: user._id });
+        for (const [name, value] of Object.entries(settings)) {
+            group.set(`features.questions.settings.${name}`, value);
+        }
+        await group.save();
+        const make = (kind: string, count: number, submittedBy?: Types.ObjectId) =>
+            // The newest is saved first, so the order can only come from the date.
+            Promise.all(
+                Array.from({ length: count }, (_, i) => count - i).map((n) =>
+                    makeQuestion({
+                        groupId: group._id,
+                        question: `${kind} ${n}`,
+                        submittedBy,
+                        createdAt: new Date(2026, 0, n),
+                    })
+                )
+            );
+        await make("pack", fromPacks);
+        await make("own", own, user._id);
+        return group._id;
+    }
 
-        const result = await activateSmartQuestions(group._id);
+    const texts = (questions: { question: string }[]) => questions.map((q) => q.question);
 
-        expect(result).toHaveLength(2);
-        const customReloaded = await Question.findById(customQ._id);
-        const templateReloaded = await Question.findById(templateQ._id);
-        expect(customReloaded?.active).toBe(true);
-        expect(customReloaded?.used).toBe(true);
-        expect(templateReloaded?.active).toBe(true);
+    it("opens one question a day unless the group wants more", async () => {
+        const groupId = await waiting(2, 2);
+
+        expect(texts(await activateSmartQuestions(groupId))).toEqual(["own 1"]);
+
+        const active = await Question.find({ groupId, active: true });
+        expect(texts(active)).toEqual(["own 1"]);
+        expect(active[0].used).toBe(true);
+    });
+
+    it("goes on with the next one each day, and to the packs after the last own one", async () => {
+        const groupId = await waiting(2, 2);
+
+        const days = [];
+        for (let day = 0; day < 5; day++) days.push(texts(await activateSmartQuestions(groupId)));
+
+        expect(days).toEqual([["own 1"], ["own 2"], ["pack 1"], ["pack 2"], []]);
+    });
+
+    it.each<
+        [count: number, packs: PackQuestions, own: number, fromPacks: number, expected: string[]]
+    >([
+        [2, "ifNeeded", 3, 3, ["own 1", "own 2"]],
+        [3, "ifNeeded", 1, 3, ["own 1", "pack 1", "pack 2"]],
+        [3, "ifNeeded", 0, 3, ["pack 1", "pack 2", "pack 3"]],
+        [3, "ifNeeded", 1, 1, ["own 1", "pack 1"]],
+        // With a single question a day there is no spot to keep for a pack.
+        [1, "always", 1, 1, ["own 1"]],
+        [1, "always", 0, 1, ["pack 1"]],
+        [2, "always", 3, 3, ["own 1", "pack 1"]],
+        [3, "always", 3, 3, ["own 1", "own 2", "pack 1"]],
+        [3, "always", 1, 3, ["own 1", "pack 1", "pack 2"]],
+        [3, "always", 3, 0, ["own 1", "own 2", "own 3"]],
+        [2, "never", 1, 3, ["own 1"]],
+        [1, "never", 0, 3, []],
+    ])(
+        "%i a day, from packs %s, with %i own and %i from packs waiting",
+        async (questionCount, packQuestions, own, fromPacks, expected) => {
+            const groupId = await waiting(own, fromPacks, { questionCount, packQuestions });
+
+            expect(texts(await activateSmartQuestions(groupId))).toEqual(expected);
+        }
+    );
+
+    it("fills up from packs in a group saved before there was a choice", async () => {
+        const groupId = await waiting(1, 2, { questionCount: 2 });
+        await Group.collection.updateOne(
+            { _id: groupId },
+            { $unset: { "features.questions.settings.packQuestions": "" } }
+        );
+
+        expect(texts(await activateSmartQuestions(groupId))).toEqual(["own 1", "pack 1"]);
     });
 
     it("returns empty array when no questions available", async () => {

@@ -72,6 +72,7 @@ export type QuestionOverrides = Partial<{
     multiSelect: boolean;
     allowNewOptions: boolean;
     category: string;
+    createdAt: Date;
 }>;
 
 export async function makeQuestion(overrides: QuestionOverrides = {}) {
