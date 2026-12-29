@@ -195,6 +195,31 @@ describe("addMessageToGroupChat", () => {
         expect(reloaded?.messages).toHaveLength(1);
     });
 
+    it("lets nobody fill a chat alone", async () => {
+        const [ada, bo] = [await makeUser(), await makeUser()];
+        const group = await makeGroup();
+        const chat = await makeChat({
+            group: group._id,
+            messages: Array.from({ length: 39 }, () => ({
+                user: ada._id,
+                message: "a".repeat(5000),
+            })),
+        });
+        const send = (user: typeof ada, message: string) =>
+            addMessageToGroupChat(
+                group._id.toString(),
+                chat._id.toString(),
+                user._id.toString(),
+                message
+            );
+
+        await expect(send(ada, "a".repeat(5000))).rejects.toThrow(ValidationError);
+        await send(ada, "One more");
+        await send(bo, "a".repeat(5000));
+
+        expect((await Chat.findById(chat._id).orFail()).messages).toHaveLength(41);
+    });
+
     it("throws NotFoundError when the chat belongs to another group", async () => {
         const user = await makeUser();
         const realGroup = await makeGroup();

@@ -1,11 +1,15 @@
 import { z } from "zod";
 import { PairingKeySource, PairingMode, QuestionType } from "@/types/models/question";
 
+// The longest option so far has 382 letters, and the most in one question are 24.
+const MAX_OPTIONS = 100;
+const OptionTextSchema = z.string().max(1000);
+
 const PairingConfigSchema = z.object({
     keySource: z.nativeEnum(PairingKeySource),
     mode: z.nativeEnum(PairingMode),
-    keys: z.array(z.string()).optional(),
-    values: z.array(z.string()),
+    keys: z.array(OptionTextSchema).max(MAX_OPTIONS).optional(),
+    values: z.array(OptionTextSchema).max(MAX_OPTIONS),
 });
 
 /** Apps also send `submittedBy`. It is ignored: the author is whoever is signed in. */
@@ -16,7 +20,10 @@ export const CreateQuestionSchema = z
         question: z.string().min(1, "question is required").max(5000),
         multiSelect: z.boolean().default(false),
         image: z.string().optional(),
-        options: z.array(z.unknown()).optional(),
+        options: z
+            .array(z.union([OptionTextSchema, z.object({ key: z.string() })]))
+            .max(MAX_OPTIONS)
+            .optional(),
         allowNewOptions: z.boolean().optional(),
         pairing: PairingConfigSchema.optional(),
     })

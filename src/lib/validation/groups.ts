@@ -23,7 +23,7 @@ const GroupFeaturesSchema = z
             settings: z
                 .object({
                     questionCount: z.number().int().min(1).max(3),
-                    packs: z.array(z.string()).optional(),
+                    packs: z.array(z.string().max(100)).max(1000).optional(),
                 })
                 .partial()
                 .optional(),

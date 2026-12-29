@@ -15,6 +15,10 @@ const CHAT_NOTIFY_THROTTLE_MS = 5 * 60 * 1000;
 // All that the app and the web show of someone who wrote a message.
 const AUTHOR_FIELDS = "username deletedAt";
 
+// A chat is one document of at most 16 MB. So that nobody can fill it alone, everyone has
+// this many letters in it, and every message counts 100 more for what is stored with it.
+const MAX_LETTERS_PER_PERSON = 200_000;
+
 /**
  * Create a chat for any entity (Question, Rally, Jukebox).
  * Used by other services when creating entities — avoids duplicating this pattern.
@@ -103,6 +107,13 @@ async function addMessageToChat(
     userId: string,
     trimmed: string
 ): Promise<IMessage> {
+    const written = chat.messages
+        .filter((sent) => sent.user.toString() === userId)
+        .reduce((sum, sent) => sum + sent.message.length + 100, 0);
+    if (written + trimmed.length > MAX_LETTERS_PER_PERSON) {
+        throw new ValidationError("You have written too much in this chat");
+    }
+
     chat.messages.push({ user: userId, message: trimmed, createdAt: new Date() });
 
     // Throttle chat pushes to one per burst. Decide before saving so lastNotifiedAt

@@ -53,7 +53,7 @@ export const GoogleDisconnectSchema = z.object({
 });
 
 export const PushTokenSchema = z.object({
-    token: z.string().min(1, "token is required"),
+    token: z.string().min(1, "token is required").max(4096),
 });
 
 // Expo-push token collection (mobile). Distinct from the legacy singular
@@ -62,6 +62,7 @@ export const RegisterPushTokenSchema = z.object({
     token: z
         .string()
         .min(1, "token is required")
+        .max(200)
         .regex(/^Expo(nent)?PushToken\[.+\]$/, "must be an Expo push token"),
     platform: z.enum(PUSH_PLATFORMS),
 });

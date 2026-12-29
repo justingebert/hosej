@@ -41,6 +41,7 @@ const question = {
     options: ["Tea", "Milk"],
 };
 const create = (changes: object = {}) => send(POST, { ...question, ...changes });
+const pairing = { keySource: "custom", mode: "open", keys: ["a", "b"], values: ["c", "d"] };
 
 describe("POST /api/groups/[groupId]/question", () => {
     it("stores whoever is signed in as the author", async () => {
@@ -51,6 +52,57 @@ describe("POST /api/groups/[groupId]/question", () => {
 
         const authors = (await Question.find()).map((q) => q.submittedBy?.toString());
         expect(authors).toEqual([userId, userId]);
+    });
+
+    it("keeps the key of a picture, and nothing else that came with it", async () => {
+        const options = ["a", "b"].map((name) => ({
+            key: `${groupId}/question-option/q1/${name}`,
+            url: "https://example.com",
+        }));
+
+        expect((await create({ questionType: "image", options })).status).toBe(201);
+
+        const stored = await Question.findOne().orFail();
+        expect(stored.options).toEqual(options.map(({ key }) => ({ key })));
+    });
+
+    it.each([
+        ["an object as an answer", { options: ["Tea", { x: 1 }] }],
+        ["a picture as an answer to a text question", { options: ["Tea", { key: "a" }] }],
+        ["a very long answer", { options: ["Tea", "a".repeat(1001)] }],
+        ["too many answers", { options: Array.from({ length: 101 }, String) }],
+        [
+            "a very long value to match",
+            {
+                questionType: "pairing",
+                pairing: { ...pairing, values: ["c", "d".repeat(1001)] },
+            },
+        ],
+        [
+            "too many people to match",
+            {
+                questionType: "pairing",
+                pairing: { ...pairing, keys: Array.from({ length: 101 }, String) },
+            },
+        ],
+    ])("refuses %s", async (_, changes) => {
+        expect((await create(changes)).status).toBe(400);
+        expect(await Question.countDocuments()).toBe(0);
+    });
+
+    it("refuses a very long picture key", async () => {
+        const image = `${groupId}/question/${"a".repeat(500)}`;
+
+        expect((await create({ image })).status).toBe(400);
+    });
+
+    it("takes everything up to the limits", async () => {
+        const changes = {
+            question: "a".repeat(5000),
+            options: Array.from({ length: 100 }, (_, i) => `${i}`.padEnd(1000, "a")),
+        };
+
+        expect((await create(changes)).status).toBe(201);
     });
 
     it("gives a rating the numbers that the app shows", async () => {

@@ -25,7 +25,8 @@ export const GET = withAuthAndErrors(
         }
 
         await isUserInGroup(userId, groupId);
-        const data = await searchSpotifyTracks(query);
+        // By character, so that no emoji is cut in half.
+        const data = await searchSpotifyTracks([...query].slice(0, 200).join(""));
         return NextResponse.json(data);
     }
 );
