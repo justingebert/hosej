@@ -13,6 +13,7 @@ import { HoseJLoader } from "@/components/ui/custom/HoseJLoader";
 import PWAInstallButton from "@/components/common/PWAInstallButton";
 import ResponsiveConfirm from "@/components/common/ResponsiveConfirm";
 import { trackSignup } from "@/lib/analytics/events";
+import { ownCallbackUrl } from "@/lib/utils/ownTarget";
 
 const SUPPORT_EMAIL = "pregame_acid_9o@icloud.com";
 
@@ -20,7 +21,7 @@ function LoginPage() {
     const { data: session, status } = useSession();
     const router = useRouter();
     const searchParams = useSearchParams();
-    let callbackUrl = searchParams?.get("callbackUrl") || "/groups";
+    let callbackUrl = ownCallbackUrl(searchParams?.get("callbackUrl"));
     const { toast } = useToast();
     const [userName, setUserName] = useState("");
     const [loading, setLoading] = useState(true);
