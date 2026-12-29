@@ -73,6 +73,7 @@ export type QuestionOverrides = Partial<{
     allowNewOptions: boolean;
     category: string;
     createdAt: Date;
+    usedAt: Date;
 }>;
 
 export async function makeQuestion(overrides: QuestionOverrides = {}) {

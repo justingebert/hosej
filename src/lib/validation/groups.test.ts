@@ -5,7 +5,7 @@ const update = (settings: object) =>
     UpdateGroupSchema.safeParse({ features: { questions: { settings } } });
 
 describe("UpdateGroupSchema, questions", () => {
-    it("takes each setting on its own, as the web app and older apps send them", () => {
+    it("takes each setting on its own, as the app sends them", () => {
         expect(update({ questionCount: 3 }).data).toEqual({
             features: { questions: { settings: { questionCount: 3 } } },
         });

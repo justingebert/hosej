@@ -2,7 +2,13 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import { Types } from "mongoose";
 
 import { setupTestDb, teardownTestDb, clearCollections } from "@/test/db";
-import { makeUser, makeGroup, makeGroupContent, countGroupContent } from "@/test/factories";
+import {
+    makeUser,
+    makeGroup,
+    makeGroupContent,
+    makeQuestion,
+    countGroupContent,
+} from "@/test/factories";
 import { getGroupMembers, joinGroup, removeMember, addPointsToMember } from "./member";
 import Group from "@/db/models/Group";
 import User from "@/db/models/User";
@@ -342,7 +348,7 @@ describe("addPointsToMember", () => {
             admin: user._id,
             members: [{ user: user._id, name: "u", streak: 5, lastPointDate: twoDaysAgo }],
         });
-        group.features.questions.settings.lastQuestionDate = yesterday;
+        await makeQuestion({ groupId: group._id, used: true, usedAt: yesterday });
 
         await addPointsToMember(group, user._id.toString(), 1);
 
@@ -359,7 +365,10 @@ describe("addPointsToMember", () => {
             admin: user._id,
             members: [{ user: user._id, name: "u", streak: 5, lastPointDate: threeDaysAgo }],
         });
-        group.features.questions.settings.lastQuestionDate = threeDaysAgo;
+        await makeQuestion({ groupId: group._id, used: true, usedAt: threeDaysAgo });
+        // Today's question, as the daily job leaves it.
+        await makeQuestion({ groupId: group._id, used: true, active: true, usedAt: new Date() });
+        group.features.questions.settings.lastQuestionDate = new Date();
 
         await addPointsToMember(group, user._id.toString(), 1);
 

@@ -5,7 +5,7 @@ Social hub mobile-first PWA to organize groups, answer daily questions, run phot
 ## Features
 
 - **Groups** — invite friends
-- **Daily Questions** — one question a day, create, vote, rate, see results, 
+- **Daily Questions** — one to three questions a day, create, vote, rate, see results, 
 - **Photo Rallies** — task-based photo contests with a submission → voting → results lifecycle
 - **Jukebox** — submit songs (with Spotify search) and rate each other's picks
 - **Chats** — per-feature chat threads attached to questions, rallies, and jukeboxes
