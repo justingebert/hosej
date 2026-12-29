@@ -142,9 +142,9 @@ function calculateStreak(
 
 /**
  * Adds points to a group member and updates their streak.
- * This function modifies the group document and saves it.
+ * Writes only this member's entry, so several people can get points at the same moment.
  *
- * @param group - The group document (must be a Mongoose document with save())
+ * @param group - The group as it was read. It isn't changed, only the stored one is.
  * @param userId - The user ID to add points to
  * @param points - Number of points to add
  * @throws Error if member is not found in group
@@ -173,9 +173,19 @@ export async function addPointsToMember(
         usedAt: { $lt: today },
     }).sort({ usedAt: -1 });
 
-    memberEntry.points += points;
-    memberEntry.streak = calculateStreak(memberEntry, today, yesterday, lastQuestion?.usedAt);
-    memberEntry.lastPointDate = today;
-
-    await group.save();
+    await Group.updateOne(
+        { _id: group._id, "members.user": memberEntry.user },
+        {
+            $inc: { "members.$.points": points },
+            $set: {
+                "members.$.streak": calculateStreak(
+                    memberEntry,
+                    today,
+                    yesterday,
+                    lastQuestion?.usedAt
+                ),
+                "members.$.lastPointDate": today,
+            },
+        }
+    );
 }
