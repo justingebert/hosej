@@ -50,6 +50,22 @@ describe("withRateLimit", () => {
         });
     });
 
+    it("lets the request through when Upstash fails, and reports it", async () => {
+        const report = vi.spyOn(console, "error").mockImplementation(() => {});
+        const limiter = {
+            limit: vi
+                .fn()
+                .mockRejectedValue(new Error('ERR max requests, command was: ["user-123"]')),
+        };
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const wrapped = withRateLimit(limiter as any, mockHandler);
+
+        expect(await (await wrapped(mockReq, mockContext)).json()).toEqual({ ok: true });
+        // Without the command: it holds the person's ID or address.
+        expect(report).toHaveBeenCalledWith("Rate limiting failed", "ERR max requests");
+    });
+
     it("should return retryAfter of at least 1 second", async () => {
         const limiter = {
             limit: vi.fn().mockResolvedValue({ success: false, reset: Date.now() - 1000 }),

@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { getAuthToken } from "@/lib/auth/getAuthToken";
-import { generalLimiter, authLimiter, rateLimitEnabled } from "@/lib/rateLimit";
+import { generalLimiter, authLimiter, checkLimit, rateLimitEnabled } from "@/lib/rateLimit";
 
 export async function proxy(req: NextRequest) {
     const { pathname } = req.nextUrl;
@@ -12,7 +12,7 @@ export async function proxy(req: NextRequest) {
         const limiter = pathname.startsWith("/api/auth") ? authLimiter : generalLimiter;
 
         if (limiter) {
-            const { success, reset } = await limiter.limit(ip);
+            const { success, reset } = await checkLimit(limiter, ip);
             if (!success) {
                 const retryAfter = Math.max(Math.ceil((reset - Date.now()) / 1000), 1);
                 return NextResponse.json(

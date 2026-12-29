@@ -18,6 +18,21 @@ function createLimiter(prefix: string, tokens: number, windowSeconds: number) {
     });
 }
 
+/** Lets the request through when Upstash fails: better no limit than no app. */
+export async function checkLimit(
+    limiter: Ratelimit,
+    key: string
+): Promise<{ success: boolean; reset: number }> {
+    try {
+        return await limiter.limit(key);
+    } catch (error) {
+        // Upstash repeats the whole command in its message, with the person's address or ID.
+        const reason = error instanceof Error ? error.message.split(", command was")[0] : "unknown";
+        console.error("Rate limiting failed", reason);
+        return { success: true, reset: 0 };
+    }
+}
+
 /** 100 req / 60s — broad middleware protection */
 export const generalLimiter = createLimiter("general", 100, 60);
 

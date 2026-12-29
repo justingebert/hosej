@@ -2,6 +2,7 @@ import type { Ratelimit } from "@upstash/ratelimit";
 import type { NextRequest } from "next/server";
 import type { NextResponse } from "next/server";
 import type { AuthedContext } from "./withAuth";
+import { checkLimit } from "@/lib/rateLimit";
 import { RateLimitError } from "./errorHandling";
 
 type AuthedHandler<TCtx> = (
@@ -24,7 +25,7 @@ export function withRateLimit<TCtx = {}>(
     if (!limiter) return handler;
 
     return async (req: NextRequest, context: AuthedContext<TCtx>) => {
-        const { success, reset } = await limiter.limit(context.userId);
+        const { success, reset } = await checkLimit(limiter, context.userId);
         if (!success) {
             const retryAfter = Math.ceil((reset - Date.now()) / 1000);
             throw new RateLimitError(Math.max(retryAfter, 1));
