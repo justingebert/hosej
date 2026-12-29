@@ -300,6 +300,31 @@ describe("getActiveQuestions", () => {
         expect(result.completionPercentage).toBe(0);
     });
 
+    it("lists the members' own first, the oldest first", async () => {
+        const user = await makeUser();
+        const group = await makeGroup({ admin: user._id });
+        const open = (question: string, day: number, submittedBy?: Types.ObjectId) =>
+            makeQuestion({
+                groupId: group._id,
+                question,
+                submittedBy,
+                active: true,
+                used: true,
+                createdAt: new Date(2026, 0, day),
+            });
+        await open("from a pack", 1);
+        await open("own, newer", 3, user._id);
+        await open("own, older", 2, user._id);
+
+        const result = await getActiveQuestions(group._id.toString(), user._id.toString());
+
+        expect(result.questions.map((q) => q.question)).toEqual([
+            "own, older",
+            "own, newer",
+            "from a pack",
+        ]);
+    });
+
     it("returns questions with userHasVoted and userRating", async () => {
         const user = await makeUser();
         const group = await makeGroup({
