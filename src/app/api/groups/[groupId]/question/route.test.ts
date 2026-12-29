@@ -52,6 +52,13 @@ describe("POST /api/groups/[groupId]/question", () => {
         const authors = (await Question.find()).map((q) => q.submittedBy?.toString());
         expect(authors).toEqual([userId, userId]);
     });
+
+    it("gives a rating the numbers that the app shows", async () => {
+        expect((await create({ questionType: "rating", options: ["x"] })).status).toBe(201);
+
+        const stored = await Question.findOne().orFail();
+        expect(stored.options).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+    });
 });
 
 describe("a question that exists", () => {

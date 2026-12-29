@@ -23,6 +23,8 @@ import type {
 import { PairingKeySource, PairingMode, QuestionType } from "@/types/models/question";
 import type { IUser } from "@/types/models/user";
 
+const MAX_TEXT_ANSWER_LENGTH = 5000;
+
 // ─── Helpers (not exported) ─────────────────────────────────────────────────
 
 async function populateFromMembers(question: QuestionDocument): Promise<QuestionDocument> {
@@ -96,6 +98,13 @@ function canAddOptions(
     );
 }
 
+/** What a vote for each option looks like: its text without outer spaces, or a picture's key. */
+function optionValues(options: unknown[] = []): unknown[] {
+    return options.map((option) =>
+        typeof option === "string" ? option.trim() : (option as { key?: unknown } | null)?.key
+    );
+}
+
 /** The option that is the same apart from case and outer spaces. Old ones may not be strings. */
 function findSameOption(options: unknown[] = [], wanted: string): string | undefined {
     return options
@@ -135,7 +144,8 @@ export async function createQuestion(
     }
 
     let finalOptions = options || [];
-    if (questionType === QuestionType.Rating && finalOptions.length === 0) {
+    // The app always shows these, and only options can be voted for.
+    if (questionType === QuestionType.Rating) {
         finalOptions = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
     }
 
@@ -343,11 +353,21 @@ export async function voteOnQuestion(
         }
     }
 
-    // Results sign every voted key as a photo URL, so only real options may be stored.
-    if (question.questionType === QuestionType.Image) {
-        const optionKeys = (question.options as { key: string }[]).map((option) => option.key);
-        if (!(response as string[]).every((key) => optionKeys.includes(key))) {
-            throw new ValidationError("Vote must be one of the options");
+    if (question.questionType !== QuestionType.Pairing) {
+        const picked = response as string[];
+        if (picked.length > 1 && !question.multiSelect) {
+            throw new ValidationError("Only one answer is allowed");
+        }
+        if (question.questionType === QuestionType.Text) {
+            if (picked[0].length > MAX_TEXT_ANSWER_LENGTH) {
+                throw new ValidationError("Your answer is too long");
+            }
+        } else {
+            // Results also sign every voted key as a photo URL, so only real options may be stored.
+            const values = optionValues(question.options);
+            if (!picked.every((answer) => values.includes(answer) || answer === newOption)) {
+                throw new ValidationError("Vote must be one of the options");
+            }
         }
     }
 
@@ -688,7 +708,7 @@ export function parseVoteResponse(
         throw new ValidationError("response must be a string or an array of strings");
     }
 
-    const normalized = rawResponses.map((r) => r.trim()).filter((r) => r.length > 0);
+    const normalized = [...new Set(rawResponses.map((r) => r.trim()))].filter((r) => r.length > 0);
     if (normalized.length === 0) {
         throw new ValidationError("response is required");
     }

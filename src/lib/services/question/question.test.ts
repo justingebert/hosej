@@ -678,6 +678,73 @@ describe("voteOnQuestion", () => {
     });
 });
 
+describe("voteOnQuestion, one vote per person", () => {
+    async function setup(overrides: Parameters<typeof makeQuestion>[0] = {}) {
+        const user = await makeUser();
+        const group = await makeGroup({ admin: user._id });
+        const q = await makeQuestion({
+            groupId: group._id,
+            options: ["Tea", "Milk ", "Water"],
+            active: true,
+            ...overrides,
+        });
+        return {
+            vote: (response: unknown) =>
+                voteOnQuestion(
+                    group._id.toString(),
+                    q._id.toString(),
+                    user._id.toString(),
+                    response
+                ),
+            stored: async () => (await Question.findById(q._id).orFail()).answers[0]?.response,
+        };
+    }
+
+    it("counts the same answer once", async () => {
+        const single = await setup();
+        await single.vote(["Tea", "Tea", " Tea "]);
+        expect(await single.stored()).toEqual(["Tea"]);
+
+        const several = await setup({ multiSelect: true });
+        await several.vote(["Tea", "Water", "Tea"]);
+        expect(await several.stored()).toEqual(["Tea", "Water"]);
+    });
+
+    it("takes several answers only where the question allows it", async () => {
+        const single = await setup();
+        await expect(single.vote(["Tea", "Water"])).rejects.toThrow(ValidationError);
+        expect(await single.stored()).toBeUndefined();
+
+        const text = await setup({ questionType: QuestionType.Text, options: [] });
+        await expect(text.vote(["Tea", "Water"])).rejects.toThrow(ValidationError);
+    });
+
+    it.each([QuestionType.Custom, QuestionType.Users, QuestionType.Rating])(
+        "takes only the options of a %s question",
+        async (questionType) => {
+            const { vote, stored } = await setup({ questionType });
+
+            await expect(vote(["Juice"])).rejects.toThrow(ValidationError);
+            expect(await stored()).toBeUndefined();
+
+            // The spaces around an option are cut off in a vote.
+            await vote(["Milk "]);
+            expect(await stored()).toEqual(["Milk"]);
+        }
+    );
+
+    it("takes a text of up to 5000 letters", async () => {
+        const text = { questionType: QuestionType.Text, options: [] };
+
+        const long = await setup(text);
+        await long.vote(["a".repeat(5000)]);
+        expect(await long.stored()).toHaveLength(1);
+
+        const tooLong = await setup(text);
+        await expect(tooLong.vote(["a".repeat(5001)])).rejects.toThrow(ValidationError);
+    });
+});
+
 describe("voteOnQuestion with a new option", () => {
     async function setup(overrides: Parameters<typeof makeQuestion>[0] = {}) {
         const users = await Promise.all([makeUser(), makeUser(), makeUser()]);
