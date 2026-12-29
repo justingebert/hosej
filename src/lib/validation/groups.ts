@@ -88,6 +88,11 @@ export const HistoryEntriesQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(100).default(25),
     offset: z.coerce.number().int().min(0).default(0),
     search: z.string().max(200).optional(),
-    kinds: list.pipe(z.array(z.union([z.enum(QuestionType), z.literal("rally")]))),
+    kinds: list.pipe(z.array(z.union([z.enum(QuestionType), z.enum(["rally", "photobooth"])]))),
     writtenBy: list.pipe(z.array(z.string().regex(/^[0-9a-f]{24}$/i))),
+    // Older apps can't open one.
+    photobooth: z
+        .literal("1")
+        .optional()
+        .transform((value) => value === "1"),
 });

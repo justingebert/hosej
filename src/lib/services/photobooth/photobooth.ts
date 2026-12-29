@@ -106,9 +106,28 @@ export async function getLatestPhotobooth(
         groupId,
         $or: [{ closesAt: { $gt: now } }, { "photos.0": { $exists: true } }],
     }).sort({ startedAt: -1 });
-    if (!photobooth) return null;
+    return photobooth && viewOf(photobooth, userId, now);
+}
 
-    const { _id, startedAt, closesAt, photos, chat } = photobooth;
+/** An old one, to look back at. */
+export async function getPhotobooth(
+    userId: string,
+    groupId: string,
+    photoboothId: string,
+    now = new Date()
+): Promise<PhotoboothView> {
+    await isUserInGroup(userId, groupId);
+
+    const photobooth = await Photobooth.findOne({ _id: photoboothId, groupId });
+    if (!photobooth) throw new NotFoundError("Photobooth not found");
+    return viewOf(photobooth, userId, now);
+}
+
+async function viewOf(
+    { _id, startedAt, closesAt, photos, chat }: PhotoboothDocument,
+    userId: string,
+    now: Date
+): Promise<PhotoboothView> {
     const isMine = (id: Types.ObjectId) => id.toString() === userId;
     const mayLook = closesAt <= now || photos.some((photo) => isMine(photo.userId));
 

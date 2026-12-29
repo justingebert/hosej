@@ -6,6 +6,7 @@ vi.mock("@/lib/integrations/storage", () => import("@/test/fakes/storage"));
 
 import { setupTestDb, teardownTestDb, clearCollections } from "@/test/db";
 import { makeGroup, makeQuestion, makeRally, makeUser } from "@/test/factories";
+import Photobooth from "@/db/models/Photobooth";
 import Question from "@/db/models/Question";
 import Rally from "@/db/models/Rally";
 import { ForbiddenError, NotFoundError } from "@/lib/api/errorHandling";
@@ -115,6 +116,50 @@ describe("getHistoryEntries", () => {
         expect(await titles({ search: ".*" })).toEqual([]);
         // Nobody sees who wrote a Rally.
         expect(await titles({ writtenBy: [userId] })).toEqual(["Best cat?"]);
+    });
+
+    it("adds finished Photobooths with photos, for apps that ask for them", async () => {
+        const { userId, groupId, question, titles } = await setup();
+        await question("Q20", day(20));
+        const photos = ["a", "b", "c", "d"].map((backKey) => ({
+            userId: new Types.ObjectId(),
+            backKey,
+            frontKey: `${backKey}-selfie`,
+            sentAt: day(21),
+        }));
+        const make = (start: number, sent: unknown[]) =>
+            Photobooth.create({
+                groupId,
+                startedAt: day(start),
+                closesAt: day(start + 1),
+                photos: sent,
+            });
+        const { _id } = await make(21, photos);
+        await make(18, []);
+        await make(28, photos);
+        const all = { limit: 10, offset: 0, photobooth: true };
+        const entries = (filter = {}) =>
+            getHistoryEntries(userId, groupId, { ...all, ...filter }, day(28));
+
+        const [entry, ...others] = await entries();
+        expect(entry).toEqual({
+            type: "photobooth",
+            _id: _id.toString(),
+            title: "Photobooth",
+            date: day(21),
+            photos: ["a", "b", "c"].map((key) => ({
+                _id: expect.any(String),
+                url: `https://fake-s3.example.com/${key}`,
+            })),
+        });
+        expect(others.map(({ title }) => title)).toEqual(["Q20"]);
+
+        expect(await entries({ kinds: ["photobooth"] })).toHaveLength(1);
+        expect(await entries({ kinds: ["rally"] })).toEqual([]);
+        expect(await entries({ search: "photob" })).toHaveLength(1);
+        expect(await entries({ search: "zebra" })).toEqual([]);
+        expect(await entries({ writtenBy: [userId] })).toEqual([]);
+        expect(await titles()).toEqual(["Q20"]);
     });
 
     it("is for members only", async () => {
