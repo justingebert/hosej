@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import mongoose from "mongoose";
 import dbConnect from "@/db/dbConnect";
-import QuestionPack from "@/db/models/QuestionPack";
+import Pack from "@/db/models/Pack";
 import { createRallyPack, createTemplatesFromArray } from "@/lib/services/question/template";
 import { GROUP_LANGUAGES } from "@/types/models/group";
 
@@ -22,7 +22,7 @@ async function main() {
     await dbConnect();
     for (const language of GROUP_LANGUAGES) {
         const packId = `starterpack-v3-${language}`;
-        if (await QuestionPack.exists({ packId })) {
+        if (await Pack.exists({ packId })) {
             console.warn(`${packId} is already there`);
             continue;
         }
@@ -37,7 +37,7 @@ async function main() {
     for (const [pack, names] of Object.entries(RALLY_PACKS)) {
         for (const language of GROUP_LANGUAGES) {
             const packId = `rally-${pack}-v1-${language}`;
-            if (await QuestionPack.exists({ packId })) {
+            if (await Pack.exists({ packId })) {
                 console.warn(`${packId} is already there`);
                 continue;
             }

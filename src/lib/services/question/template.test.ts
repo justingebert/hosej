@@ -15,14 +15,14 @@ import {
     deletePack,
 } from "./template";
 import QuestionTemplate from "@/db/models/QuestionTemplate";
-import QuestionPack from "@/db/models/QuestionPack";
+import Pack from "@/db/models/Pack";
 import Question from "@/db/models/Question";
 import Rally from "@/db/models/Rally";
 import RallyTemplate from "@/db/models/RallyTemplate";
 import Group from "@/db/models/Group";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/api/errorHandling";
 import { QuestionType } from "@/types/models/question";
-import { PackType, QuestionPackStatus } from "@/types/models/questionPack";
+import { PackType, PackStatus } from "@/types/models/pack";
 
 beforeAll(setupTestDb);
 afterAll(teardownTestDb);
@@ -51,7 +51,11 @@ describe("createTemplatesFromArray", () => {
         expect(stored).toHaveLength(2);
     });
 
-    it("upserts QuestionPack with metadata and defaults status to active", async () => {
+    it("keeps packs in the collection they have always been in", () => {
+        expect(Pack.collection.name).toBe("questionpacks");
+    });
+
+    it("upserts the pack with metadata and defaults status to active", async () => {
         await createTemplatesFromArray(
             "my-pack",
             [
@@ -74,19 +78,19 @@ describe("createTemplatesFromArray", () => {
             { name: "My Pack", description: "A fun pack", category: "fun" }
         );
 
-        const pack = await QuestionPack.findOne({ packId: "my-pack" });
+        const pack = await Pack.findOne({ packId: "my-pack" });
         expect(pack?.name).toBe("My Pack");
         expect(pack?.description).toBe("A fun pack");
         expect(pack?.category).toBe("fun");
         expect(pack?.questionCount).toBe(3);
-        expect(pack?.status).toBe(QuestionPackStatus.Active);
+        expect(pack?.status).toBe(PackStatus.Active);
     });
 
     it("preserves existing pack status on re-upload", async () => {
-        await QuestionPack.create({
+        await Pack.create({
             packId: "existing-pack",
             name: "Existing",
-            status: QuestionPackStatus.Deprecated,
+            status: PackStatus.Deprecated,
         });
 
         await createTemplatesFromArray("existing-pack", [
@@ -97,8 +101,8 @@ describe("createTemplatesFromArray", () => {
             },
         ]);
 
-        const pack = await QuestionPack.findOne({ packId: "existing-pack" });
-        expect(pack?.status).toBe(QuestionPackStatus.Deprecated);
+        const pack = await Pack.findOne({ packId: "existing-pack" });
+        expect(pack?.status).toBe(PackStatus.Deprecated);
     });
 
     it("throws ValidationError for empty packId", async () => {
@@ -136,10 +140,10 @@ describe("addTemplatePackToGroup", () => {
     it("throws ValidationError when pack is deprecated", async () => {
         const admin = await makeUser();
         const group = await makeGroup({ admin: admin._id });
-        await QuestionPack.create({
+        await Pack.create({
             packId: "old-pack",
             name: "Old Pack",
-            status: QuestionPackStatus.Deprecated,
+            status: PackStatus.Deprecated,
         });
         await QuestionTemplate.create({
             packId: "old-pack",
@@ -156,10 +160,10 @@ describe("addTemplatePackToGroup", () => {
     it("throws ValidationError when pack is archived", async () => {
         const admin = await makeUser();
         const group = await makeGroup({ admin: admin._id });
-        await QuestionPack.create({
+        await Pack.create({
             packId: "dead-pack",
             name: "Dead Pack",
-            status: QuestionPackStatus.Archived,
+            status: PackStatus.Archived,
         });
 
         await expect(addTemplatePackToGroup(group._id, "dead-pack")).rejects.toThrow(
@@ -168,10 +172,10 @@ describe("addTemplatePackToGroup", () => {
     });
 
     it("throws NotFoundError when group not found", async () => {
-        await QuestionPack.create({
+        await Pack.create({
             packId: "pack-x",
             name: "Pack X",
-            status: QuestionPackStatus.Active,
+            status: PackStatus.Active,
         });
 
         await expect(addTemplatePackToGroup(new Types.ObjectId(), "pack-x")).rejects.toThrow(
@@ -185,10 +189,10 @@ describe("addTemplatePackToGroup", () => {
         group.features.questions.settings.packs = ["starter-pack"];
         await group.save();
 
-        await QuestionPack.create({
+        await Pack.create({
             packId: "starter-pack",
             name: "Starter",
-            status: QuestionPackStatus.Active,
+            status: PackStatus.Active,
         });
 
         await expect(addTemplatePackToGroup(group._id, "starter-pack")).rejects.toThrow(
@@ -200,10 +204,10 @@ describe("addTemplatePackToGroup", () => {
         const admin = await makeUser();
         const group = await makeGroup({ admin: admin._id });
 
-        await QuestionPack.create({
+        await Pack.create({
             packId: "empty-pack",
             name: "Empty",
-            status: QuestionPackStatus.Active,
+            status: PackStatus.Active,
         });
 
         await expect(addTemplatePackToGroup(group._id, "empty-pack")).rejects.toThrow(
@@ -215,10 +219,10 @@ describe("addTemplatePackToGroup", () => {
         const admin = await makeUser();
         const group = await makeGroup({ admin: admin._id });
 
-        await QuestionPack.create({
+        await Pack.create({
             packId: "test-pack",
             name: "Test",
-            status: QuestionPackStatus.Active,
+            status: PackStatus.Active,
         });
         await QuestionTemplate.create([
             {
@@ -250,11 +254,11 @@ describe("addTemplatePackToGroup", () => {
 
 describe("getAvailablePacks", () => {
     it("returns only active packs sorted by name", async () => {
-        await QuestionPack.create([
-            { packId: "b-pack", name: "B Pack", status: QuestionPackStatus.Active },
-            { packId: "a-pack", name: "A Pack", status: QuestionPackStatus.Active },
-            { packId: "d-pack", name: "D Pack", status: QuestionPackStatus.Deprecated },
-            { packId: "z-pack", name: "Z Pack", status: QuestionPackStatus.Archived },
+        await Pack.create([
+            { packId: "b-pack", name: "B Pack", status: PackStatus.Active },
+            { packId: "a-pack", name: "A Pack", status: PackStatus.Active },
+            { packId: "d-pack", name: "D Pack", status: PackStatus.Deprecated },
+            { packId: "z-pack", name: "Z Pack", status: PackStatus.Archived },
         ]);
 
         const result = await getAvailablePacks();
@@ -267,10 +271,10 @@ describe("getAvailablePacks", () => {
 
 describe("getAllPacks", () => {
     it("returns packs of every status sorted by name", async () => {
-        await QuestionPack.create([
-            { packId: "b-pack", name: "B Pack", status: QuestionPackStatus.Active },
-            { packId: "d-pack", name: "D Pack", status: QuestionPackStatus.Deprecated },
-            { packId: "z-pack", name: "Z Pack", status: QuestionPackStatus.Archived },
+        await Pack.create([
+            { packId: "b-pack", name: "B Pack", status: PackStatus.Active },
+            { packId: "d-pack", name: "D Pack", status: PackStatus.Deprecated },
+            { packId: "z-pack", name: "Z Pack", status: PackStatus.Archived },
         ]);
 
         const result = await getAllPacks();
@@ -290,29 +294,29 @@ describe("getGroupPacks", () => {
         group.features.questions.settings.packs = ["de-added"];
         await group.save();
 
-        await QuestionPack.create([
+        await Pack.create([
             {
                 packId: "en-pack",
                 name: "English Pack",
-                status: QuestionPackStatus.Active,
+                status: PackStatus.Active,
                 tags: ["en"],
             },
             {
                 packId: "de-pack",
                 name: "German Pack",
-                status: QuestionPackStatus.Active,
+                status: PackStatus.Active,
                 tags: ["de"],
             },
             {
                 packId: "untagged-pack",
                 name: "Untagged Pack",
-                status: QuestionPackStatus.Active,
+                status: PackStatus.Active,
                 tags: [],
             },
             {
                 packId: "de-added",
                 name: "Added German",
-                status: QuestionPackStatus.Active,
+                status: PackStatus.Active,
                 tags: ["de"],
             },
         ]);
@@ -330,11 +334,11 @@ describe("getGroupPacks", () => {
         group.features.questions.settings.packs = ["starter-pack", "legacy-pack"];
         await group.save();
 
-        await QuestionPack.create([
-            { packId: "starter-pack", name: "Starter", status: QuestionPackStatus.Active },
-            { packId: "deep-pack", name: "Deep", status: QuestionPackStatus.Active },
-            { packId: "legacy-pack", name: "Legacy", status: QuestionPackStatus.Deprecated },
-            { packId: "hidden-pack", name: "Hidden", status: QuestionPackStatus.Archived },
+        await Pack.create([
+            { packId: "starter-pack", name: "Starter", status: PackStatus.Active },
+            { packId: "deep-pack", name: "Deep", status: PackStatus.Active },
+            { packId: "legacy-pack", name: "Legacy", status: PackStatus.Deprecated },
+            { packId: "hidden-pack", name: "Hidden", status: PackStatus.Archived },
         ]);
 
         const result = await getGroupPacks(group._id.toString());
@@ -352,8 +356,8 @@ describe("getGroupPacks", () => {
 });
 
 describe("pack versions", () => {
-    const makePack = async (packId: string, status = QuestionPackStatus.Active) => {
-        await QuestionPack.create({ packId, name: packId.split("-")[0], status });
+    const makePack = async (packId: string, status = PackStatus.Active) => {
+        await Pack.create({ packId, name: packId.split("-")[0], status });
         await QuestionTemplate.create({
             packId,
             category: "fun",
@@ -383,7 +387,7 @@ describe("pack versions", () => {
     });
 
     it("keeps a group on the version it has and doesn't offer newer ones", async () => {
-        await makePack("travel-v1-de", QuestionPackStatus.Deprecated);
+        await makePack("travel-v1-de", PackStatus.Deprecated);
         await makePack("travel-v2-de");
 
         expect(await listed(["travel-v1-de"])).toEqual([["travel-v1-de", true]]);
@@ -416,7 +420,7 @@ describe("pack versions", () => {
     it("finds the latest active version", async () => {
         await makePack("travel-v1-de");
         await makePack("travel-v2-de");
-        await makePack("travel-v3-de", QuestionPackStatus.Archived);
+        await makePack("travel-v3-de", PackStatus.Archived);
         await makePack("travel-v4-en");
 
         expect(await getLatestPackId("travel-v1-de")).toBe("travel-v2-de");
@@ -440,21 +444,21 @@ describe("pack versions", () => {
 
 describe("updatePackStatus", () => {
     it("changes status and returns updated pack", async () => {
-        await QuestionPack.create({
+        await Pack.create({
             packId: "pack-x",
             name: "Pack X",
-            status: QuestionPackStatus.Active,
+            status: PackStatus.Active,
         });
 
-        const result = await updatePackStatus("pack-x", QuestionPackStatus.Deprecated);
+        const result = await updatePackStatus("pack-x", PackStatus.Deprecated);
 
-        expect(result.status).toBe(QuestionPackStatus.Deprecated);
-        const reloaded = await QuestionPack.findOne({ packId: "pack-x" });
-        expect(reloaded?.status).toBe(QuestionPackStatus.Deprecated);
+        expect(result.status).toBe(PackStatus.Deprecated);
+        const reloaded = await Pack.findOne({ packId: "pack-x" });
+        expect(reloaded?.status).toBe(PackStatus.Deprecated);
     });
 
     it("throws NotFoundError when pack missing", async () => {
-        await expect(updatePackStatus("ghost", QuestionPackStatus.Deprecated)).rejects.toThrow(
+        await expect(updatePackStatus("ghost", PackStatus.Deprecated)).rejects.toThrow(
             NotFoundError
         );
     });
@@ -465,10 +469,10 @@ describe("deletePack", () => {
         const admin = await makeUser();
         const group = await makeGroup({ admin: admin._id });
 
-        await QuestionPack.create({
+        await Pack.create({
             packId: "doomed-pack",
             name: "Doomed",
-            status: QuestionPackStatus.Active,
+            status: PackStatus.Active,
         });
         await QuestionTemplate.create([
             {
@@ -496,7 +500,7 @@ describe("deletePack", () => {
         expect(result.templatesDeleted).toBe(2);
         expect(result.groupsUpdated).toBe(1);
 
-        expect(await QuestionPack.findOne({ packId: "doomed-pack" })).toBeNull();
+        expect(await Pack.findOne({ packId: "doomed-pack" })).toBeNull();
         expect(await QuestionTemplate.find({ packId: "doomed-pack" })).toHaveLength(0);
 
         const reloaded = await Group.findById(group._id);
@@ -591,11 +595,11 @@ describe("Rally packs", () => {
         await createRallyPack("rally-a-v1-de", TASKS, { tags: ["de"] });
         await createRallyPack("rally-a-v1-en", TASKS, { tags: ["en"] });
         // As the packs from before Rally packs are stored.
-        await QuestionPack.collection.insertOne({
+        await Pack.collection.insertOne({
             packId: "old-pack",
             name: "Old",
             tags: [],
-            status: QuestionPackStatus.Active,
+            status: PackStatus.Active,
         } as never);
 
         const ids = async (type?: PackType) =>

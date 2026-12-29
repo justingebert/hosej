@@ -7,7 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 import useSWR from "swr";
 import fetcher from "@/lib/fetcher";
 import { useState } from "react";
-import type { QuestionPackDTO } from "@/types/models/questionPack";
+import type { PackDTO } from "@/types/models/pack";
 import { cn } from "@/lib/utils/utils";
 
 const COUNT_CHOICES = [1, 2, 3];
@@ -19,7 +19,7 @@ interface QuestionSettingsProps {
     onQuestionCountChange: (value: number) => void;
 }
 
-type PackWithStatus = QuestionPackDTO & { added: boolean };
+type PackWithStatus = PackDTO & { added: boolean };
 
 export function QuestionSettings({
     groupId,

@@ -1,10 +1,10 @@
 import QuestionTemplate from "@/db/models/QuestionTemplate";
-import QuestionPack from "@/db/models/QuestionPack";
+import Pack from "@/db/models/Pack";
 import RallyTemplate from "@/db/models/RallyTemplate";
 import Group from "@/db/models/Group";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/api/errorHandling";
 import type { QuestionType } from "@/types/models/question";
-import { PackType, QuestionPackStatus, type IQuestionPack } from "@/types/models/questionPack";
+import { PackType, PackStatus, type IPack } from "@/types/models/pack";
 import { GROUP_LANGUAGES } from "@/types/models/group";
 import { createRally } from "@/lib/services/rally";
 import { createQuestionFromTemplate } from "./question";
@@ -62,7 +62,7 @@ async function assertNewPackId(packId: string): Promise<void> {
 
 /** Call it after all templates are in, so that a pack is never offered half empty. */
 async function savePack(packId: string, type: PackType, count: number, meta?: PackMeta) {
-    await QuestionPack.findOneAndUpdate(
+    await Pack.findOneAndUpdate(
         { packId },
         {
             $set: {
@@ -74,7 +74,7 @@ async function savePack(packId: string, type: PackType, count: number, meta?: Pa
                 tags: meta?.tags ?? [],
                 questionCount: count,
             },
-            $setOnInsert: { status: QuestionPackStatus.Active },
+            $setOnInsert: { status: PackStatus.Active },
         },
         { upsert: true }
     );
@@ -155,11 +155,11 @@ export async function addTemplatePackToGroup(
     groupId: string | Types.ObjectId,
     packId: string
 ): Promise<void> {
-    const pack = await QuestionPack.findOne({ packId });
+    const pack = await Pack.findOne({ packId });
     if (!pack) {
         throw new NotFoundError(`Pack "${packId}" not found`);
     }
-    if (pack.status !== QuestionPackStatus.Active) {
+    if (pack.status !== PackStatus.Active) {
         throw new ValidationError(`Pack "${packId}" is not active and cannot be added`);
     }
 
@@ -218,18 +218,18 @@ export async function addTemplatePackToGroup(
 
 // ─── Pack queries ───────────────────────────────────────────────────────────
 
-export async function getAvailablePacks(): Promise<IQuestionPack[]> {
-    return QuestionPack.find({ status: QuestionPackStatus.Active }).sort({ name: 1 }).lean();
+export async function getAvailablePacks(): Promise<IPack[]> {
+    return Pack.find({ status: PackStatus.Active }).sort({ name: 1 }).lean();
 }
 
-export async function getAllPacks(): Promise<IQuestionPack[]> {
-    return QuestionPack.find().sort({ name: 1 }).lean();
+export async function getAllPacks(): Promise<IPack[]> {
+    return Pack.find().sort({ name: 1 }).lean();
 }
 
 export async function getGroupPacks(
     groupId: string,
     type = PackType.Question
-): Promise<(IQuestionPack & { added: boolean })[]> {
+): Promise<(IPack & { added: boolean })[]> {
     const group = await Group.findById(groupId);
     if (!group) {
         throw new NotFoundError("Group not found");
@@ -242,11 +242,11 @@ export async function getGroupPacks(
 
     // Active packs that aren't tagged with another language, plus any packs the
     // group already has (even if deprecated/archived or cross-language).
-    const visiblePacks = await QuestionPack.find({
+    const visiblePacks = await Pack.find({
         type: isRally ? PackType.Rally : { $ne: PackType.Rally },
         $or: [
             {
-                status: QuestionPackStatus.Active,
+                status: PackStatus.Active,
                 tags: { $nin: otherLanguages },
             },
             { packId: { $in: addedPacks } },
@@ -268,15 +268,12 @@ export async function getGroupPacks(
 
 // ─── Pack lifecycle ─────────────────────────────────────────────────────────
 
-export async function updatePackStatus(
-    packId: string,
-    status: QuestionPackStatus
-): Promise<IQuestionPack> {
-    if (!Object.values(QuestionPackStatus).includes(status)) {
+export async function updatePackStatus(packId: string, status: PackStatus): Promise<IPack> {
+    if (!Object.values(PackStatus).includes(status)) {
         throw new ValidationError(`Invalid pack status: ${status}`);
     }
 
-    const updated = await QuestionPack.findOneAndUpdate(
+    const updated = await Pack.findOneAndUpdate(
         { packId },
         { $set: { status } },
         { new: true }
@@ -291,11 +288,11 @@ export async function updatePackStatus(
 
 export async function updatePack(
     packId: string,
-    updates: { status?: QuestionPackStatus; tags?: string[] }
-): Promise<IQuestionPack> {
+    updates: { status?: PackStatus; tags?: string[] }
+): Promise<IPack> {
     const set: Record<string, unknown> = {};
     if (updates.status !== undefined) {
-        if (!Object.values(QuestionPackStatus).includes(updates.status)) {
+        if (!Object.values(PackStatus).includes(updates.status)) {
             throw new ValidationError(`Invalid pack status: ${updates.status}`);
         }
         set.status = updates.status;
@@ -304,11 +301,7 @@ export async function updatePack(
         set.tags = Array.from(new Set(updates.tags.map((t) => t.trim()).filter(Boolean)));
     }
 
-    const updated = await QuestionPack.findOneAndUpdate(
-        { packId },
-        { $set: set },
-        { new: true }
-    ).lean();
+    const updated = await Pack.findOneAndUpdate({ packId }, { $set: set }, { new: true }).lean();
 
     if (!updated) {
         throw new NotFoundError(`Pack "${packId}" not found`);
@@ -327,7 +320,7 @@ export async function deletePack(packId: string): Promise<{
     templatesDeleted: number;
     groupsUpdated: number;
 }> {
-    const pack = await QuestionPack.findOne({ packId });
+    const pack = await Pack.findOne({ packId });
     if (!pack) {
         throw new NotFoundError(`Pack "${packId}" not found`);
     }
@@ -341,7 +334,7 @@ export async function deletePack(packId: string): Promise<{
     const field = packsField(pack.type);
     const groupResult = await Group.updateMany({ [field]: packId }, { $pull: { [field]: packId } });
 
-    await QuestionPack.deleteOne({ packId });
+    await Pack.deleteOne({ packId });
 
     return {
         templatesDeleted: templateResult.deletedCount ?? 0,

@@ -1,7 +1,7 @@
 import type { Types } from "mongoose";
 import type { ToDTO } from "../common";
 
-export enum QuestionPackStatus {
+export enum PackStatus {
     Active = "active",
     Deprecated = "deprecated",
     Archived = "archived",
@@ -13,7 +13,7 @@ export enum PackType {
     Rally = "rally",
 }
 
-export interface IQuestionPack {
+export interface IPack {
     _id: Types.ObjectId;
     packId: string;
     type: PackType;
@@ -23,8 +23,8 @@ export interface IQuestionPack {
     tags: string[];
     /** How many questions, or tasks in a Rally pack. */
     questionCount: number;
-    status: QuestionPackStatus;
+    status: PackStatus;
     createdAt: Date;
 }
 
-export type QuestionPackDTO = ToDTO<IQuestionPack>;
+export type PackDTO = ToDTO<IPack>;
