@@ -644,26 +644,21 @@ export async function deactivateCurrentQuestions(groupId: Types.ObjectId): Promi
 /**
  * Ends the day's questions and opens the next ones, as many as the group wants.
  * The members' own questions come first, the oldest first, and packs fill the
- * spots that are left, unless the group's settings say otherwise.
+ * spots that are left.
  */
 export async function activateSmartQuestions(groupId: Types.ObjectId): Promise<IQuestion[]> {
     await deactivateCurrentQuestions(groupId);
 
     const group = await Group.findById(groupId).orFail();
-    const { questionCount, packQuestions } = group.features.questions.settings;
+    const { questionCount } = group.features.questions.settings;
 
     const waiting = (submittedBy: null | { $ne: null }) =>
         Question.find({ groupId, submittedBy, used: false, active: false })
             .sort({ createdAt: 1 })
             .limit(questionCount);
     const own = await waiting({ $ne: null });
-    const fromPacks = packQuestions === "never" ? [] : await waiting(null);
-
-    // One question a day is never kept for a pack: own questions would never get their turn.
-    const keptForPacks = packQuestions === "always" && questionCount > 1 ? 1 : 0;
-    const packSpots = Math.max(keptForPacks, questionCount - own.length);
-    const packPicks = fromPacks.slice(0, packSpots);
-    const activatedQuestions = [...own.slice(0, questionCount - packPicks.length), ...packPicks];
+    const fromPacks = await waiting(null);
+    const activatedQuestions = [...own, ...fromPacks].slice(0, questionCount);
 
     for (const question of activatedQuestions) await activateQuestion(question);
 
