@@ -17,6 +17,7 @@ import {
     addMessageToGroupChat,
 } from "./chat";
 import Chat from "@/db/models/Chat";
+import User from "@/db/models/User";
 import { NotFoundError, ValidationError } from "@/lib/api/errorHandling";
 import { EntityModel } from "@/types/models/chat";
 
@@ -82,6 +83,29 @@ describe("getChatByIdForGroup", () => {
         expect(result._id.toString()).toBe(chat._id.toString());
         const msgUser = result.messages[0].user as unknown as { username: string };
         expect(msgUser.username).toBe("TestUser");
+    });
+
+    it("says who wrote a message, and nothing else about them", async () => {
+        const group = await makeGroup();
+        const user = await makeUser({ username: "Ada", groups: [group._id], avatar: "user/a" });
+        const gone = await makeUser({ username: "Bo (deleted)" });
+        await User.updateOne({ _id: gone._id }, { deletedAt: new Date(0) });
+        const chat = await makeChat({
+            group: group._id,
+            messages: [user, gone].map(({ _id }) => ({ user: _id, message: "Hello" })),
+        });
+
+        const result = await getChatByIdForGroup(group._id.toString(), chat._id.toString());
+
+        const sent = JSON.parse(JSON.stringify(result));
+        expect(sent.messages.map((message: { user: object }) => message.user)).toEqual([
+            { _id: user._id.toString(), username: "Ada" },
+            {
+                _id: gone._id.toString(),
+                username: "Bo (deleted)",
+                deletedAt: "1970-01-01T00:00:00.000Z",
+            },
+        ]);
     });
 
     it("throws NotFoundError when the chat belongs to another group", async () => {

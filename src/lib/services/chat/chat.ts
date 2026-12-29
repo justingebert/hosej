@@ -12,6 +12,9 @@ import { notify } from "@/lib/integrations/expoPush";
 // One chat push per burst, per chat.
 const CHAT_NOTIFY_THROTTLE_MS = 5 * 60 * 1000;
 
+// All that the app and the web show of someone who wrote a message.
+const AUTHOR_FIELDS = "username deletedAt";
+
 /**
  * Create a chat for any entity (Question, Rally, Jukebox).
  * Used by other services when creating entities — avoids duplicating this pattern.
@@ -38,6 +41,7 @@ export async function getChatById(chatId: string): Promise<ChatDocument> {
     const chat = await Chat.findById(chatId).populate({
         path: "messages.user",
         model: User,
+        select: AUTHOR_FIELDS,
     });
     if (!chat) throw new NotFoundError("Chat not found");
     return chat;
@@ -53,6 +57,7 @@ export async function getChatByIdForGroup(
     const chat = await Chat.findOne({ _id: chatId, group: groupId }).populate({
         path: "messages.user",
         model: User,
+        select: AUTHOR_FIELDS,
     });
     if (!chat) throw new NotFoundError("Chat not found");
     return chat;
