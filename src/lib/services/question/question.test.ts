@@ -195,6 +195,59 @@ describe("createQuestion allowNewOptions", () => {
     });
 });
 
+describe("createQuestion texts", () => {
+    async function create(data: Partial<Parameters<typeof createQuestion>[2]>) {
+        const user = await makeUser();
+        const group = await makeGroup({
+            admin: user._id,
+            members: [{ user: user._id, name: "U" }],
+        });
+        const { _id } = await createQuestion(group._id.toString(), user._id.toString(), {
+            category: "general",
+            questionType: QuestionType.Custom,
+            question: "Test?",
+            ...data,
+        });
+        return Question.findById(_id).orFail();
+    }
+
+    it("saves the options without invisible characters, and none that is empty", async () => {
+        const { options } = await create({ options: ["Tea\u200b", "\u200b", "a\nb "] });
+
+        expect(options).toEqual(["Tea", "a b"]);
+    });
+
+    it("does the same for matches", async () => {
+        const { pairing } = await create({
+            questionType: QuestionType.Pairing,
+            pairing: {
+                keySource: PairingKeySource.Custom,
+                mode: PairingMode.Open,
+                keys: ["Cat\u200b", "Dog", "\u200b"],
+                values: ["loud\n", "quiet"],
+            },
+        });
+
+        expect(pairing).toMatchObject({ keys: ["Cat", "Dog"], values: ["loud", "quiet"] });
+    });
+
+    it("leaves names of members as they are, votes are stored by name", async () => {
+        const users = await create({ questionType: QuestionType.Users, options: ["Ada  L"] });
+        expect(users.options).toEqual(["Ada  L"]);
+
+        const { pairing } = await create({
+            questionType: QuestionType.Pairing,
+            pairing: {
+                keySource: PairingKeySource.Members,
+                mode: PairingMode.Open,
+                keys: ["Ada  L"],
+                values: ["loud", "quiet"],
+            },
+        });
+        expect(pairing?.keys).toEqual(["Ada  L"]);
+    });
+});
+
 describe("createQuestion images", () => {
     async function create(data: { image?: string; options?: unknown[] }, group: { _id: unknown }) {
         const user = await makeUser();
@@ -813,6 +866,36 @@ describe("voteOnQuestion with a new option", () => {
         expect(q.options).toHaveLength(3);
         expect(q.addedOptions).toHaveLength(0);
         expect(responses(q)).toEqual([["Tea"], ["Milk", "Water"]]);
+    });
+
+    it("saves it without invisible characters and line breaks", async () => {
+        const { ada, vote, reload } = await setup({ multiSelect: true });
+        const typed = "Apple\n\njuice\u200b";
+
+        await vote(ada, ["Tea", typed], typed);
+
+        const q = await reload();
+        expect(q.options).toEqual(["Tea", "Milk ", "Water", "Apple juice"]);
+        expect(q.addedOptions).toMatchObject([{ option: "Apple juice" }]);
+        expect(responses(q)).toEqual([["Tea", "Apple juice"]]);
+    });
+
+    it("counts for the existing option when it only looks different to a computer", async () => {
+        const { ada, bo, vote, reload } = await setup({ options: ["Tea", "Milk", "Ka\u0308se"] });
+
+        await vote(ada, ["te\u200ba"], "te\u200ba");
+        await vote(bo, ["Käse"], "Käse");
+
+        const q = await reload();
+        expect(q.options).toHaveLength(3);
+        expect(responses(q)).toEqual([["Tea"], ["Ka\u0308se"]]);
+    });
+
+    it("refuses one nobody can see", async () => {
+        const { ada, vote, reload } = await setup();
+
+        await expect(vote(ada, ["\u200b"], "\u200b")).rejects.toThrow(ValidationError);
+        expect((await reload()).answers).toHaveLength(0);
     });
 
     it("refuses it where the question doesn't allow it", async () => {

@@ -4,6 +4,7 @@ import User from "@/db/models/User";
 import { Types } from "mongoose";
 import { NotFoundError, ValidationError } from "@/lib/api/errorHandling";
 import { generateSignedUrl } from "@/lib/integrations/storage";
+import { cleanText } from "@/lib/utils/cleanText";
 import { assertImageKeyInFolder } from "@/lib/utils/imageKey";
 import { resolveAvatarUrl } from "@/lib/services/user/user";
 import { CREATED_QUESTION_POINTS, VOTED_QUESTION_POINTS } from "@/lib/utils/POINT_CONFIG";
@@ -105,13 +106,15 @@ function optionValues(options: unknown[] = []): unknown[] {
     );
 }
 
-/** The option that is the same apart from case and outer spaces. Old ones may not be strings. */
+/** The option that looks the same, whatever the case. Old ones may not be strings. */
 function findSameOption(options: unknown[] = [], wanted: string): string | undefined {
     return options
         .filter((option) => typeof option === "string")
         .map((option) => option.trim())
-        .find((option) => option.toLowerCase() === wanted.toLowerCase());
+        .find((option) => cleanText(option).toLowerCase() === wanted.toLowerCase());
 }
+
+const cleanOptions = (options: string[]) => options.map(cleanText).filter(Boolean);
 
 // ─── Public API ─────────────────────────────────────────────────────────────
 
@@ -129,16 +132,8 @@ export async function createQuestion(
         pairing?: IPairingConfig;
     }
 ): Promise<IQuestion> {
-    const {
-        category,
-        questionType,
-        question,
-        multiSelect,
-        image,
-        options,
-        allowNewOptions,
-        pairing,
-    } = data;
+    const { category, questionType, question, multiSelect, image, options, allowNewOptions } = data;
+    let { pairing } = data;
     if (!category || !questionType || !question) {
         throw new ValidationError("Missing required fields");
     }
@@ -155,11 +150,19 @@ export async function createQuestion(
     } else if (!finalOptions.every((option) => typeof option === "string")) {
         throw new ValidationError("Options must be text");
     }
+    if (questionType === QuestionType.Custom) finalOptions = cleanOptions(finalOptions as string[]);
 
     if (questionType === QuestionType.Pairing) {
         if (!pairing) {
             throw new ValidationError("Pairing questions require a pairing config");
         }
+        // Names of members stay as they are: votes are stored by name.
+        const ownKeys = pairing.keySource === PairingKeySource.Custom && pairing.keys;
+        pairing = {
+            ...pairing,
+            values: cleanOptions(pairing.values),
+            ...(ownKeys && { keys: cleanOptions(ownKeys) }),
+        };
         if (pairing.values.length < 2) {
             throw new ValidationError("Pairing questions require at least 2 values");
         }
@@ -375,7 +378,7 @@ export async function voteOnQuestion(
         }
     }
 
-    let addsOption = false;
+    let addedOption: string | undefined;
     if (newOption !== undefined) {
         if (!canAddOptions(question)) {
             throw new ValidationError("This question doesn't allow new answers");
@@ -384,12 +387,12 @@ export async function voteOnQuestion(
         if (!picked.includes(newOption)) {
             throw new ValidationError("The new answer must be part of the vote");
         }
+        const clean = cleanText(newOption);
+        if (!clean) throw new ValidationError("The new answer is empty");
         // Someone was faster: a vote for theirs, in its spelling.
-        const same = findSameOption(question.options, newOption);
-        if (same !== undefined) {
-            response = [...new Set(picked.map((r) => (r === newOption ? same : r)))];
-        }
-        addsOption = same === undefined;
+        const same = findSameOption(question.options, clean);
+        response = [...new Set(picked.map((r) => (r === newOption ? (same ?? clean) : r)))];
+        if (same === undefined) addedOption = clean;
     }
 
     // Everything in one update, which only matches while what was checked above is
@@ -401,14 +404,14 @@ export async function voteOnQuestion(
             active: true,
             "answers.user": { $ne: user._id },
             // Without $eq, Mongoose turns an array into $in.
-            ...(addsOption && { options: { $eq: question.options } }),
+            ...(addedOption && { options: { $eq: question.options } }),
         },
         {
             $push: {
                 answers: { user: user._id, response, time: Date.now() },
-                ...(addsOption && {
-                    options: newOption,
-                    addedOptions: { user: user._id, option: newOption },
+                ...(addedOption && {
+                    options: addedOption,
+                    addedOptions: { user: user._id, option: addedOption },
                 }),
             },
         },
