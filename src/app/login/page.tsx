@@ -24,6 +24,17 @@ function LoginPage() {
     const { toast } = useToast();
     const [userName, setUserName] = useState("");
     const [loading, setLoading] = useState(true);
+    const authError = searchParams?.get("error");
+
+    // NextAuth sends a failed Google sign-in back here with ?error=
+    useEffect(() => {
+        if (!authError) return;
+        toast({
+            title: "Sign-in failed",
+            description: "Please try again.",
+            variant: "destructive",
+        });
+    }, [authError, toast]);
 
     const handleSignIn = useCallback(
         async (provider: string, options = {}) => {

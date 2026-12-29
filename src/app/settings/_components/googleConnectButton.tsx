@@ -1,9 +1,13 @@
+import { useEffect } from "react";
 import type { Session } from "next-auth";
 import { useToast } from "@/hooks/use-toast";
 import { v4 as uuidv4 } from "uuid";
 import { signIn } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { FcGoogle } from "react-icons/fc";
+
+// The account that started connecting, until Google has answered.
+const CONNECTING_USER_KEY = "googleConnectingUserId";
 
 export function GoogleConnectButton({
     user,
@@ -13,6 +17,19 @@ export function GoogleConnectButton({
     className: string;
 }) {
     const { toast } = useToast();
+    const userId = user?._id;
+    const googleConnected = user?.googleConnected;
+
+    // The device ID is the only way back into a device account, so it goes only
+    // once that same account is connected. Google may also have signed in to
+    // another account it already belonged to.
+    useEffect(() => {
+        if (!googleConnected) return;
+        if (localStorage.getItem(CONNECTING_USER_KEY) === String(userId)) {
+            localStorage.removeItem("deviceId");
+        }
+        localStorage.removeItem(CONNECTING_USER_KEY);
+    }, [userId, googleConnected]);
 
     const handlegoogleDisconnect = async () => {
         const deviceId = uuidv4();
@@ -47,7 +64,7 @@ export function GoogleConnectButton({
                             method: "POST",
                         });
                         if (!res.ok) return;
-                        localStorage.removeItem("deviceId");
+                        localStorage.setItem(CONNECTING_USER_KEY, String(user?._id));
                         signIn("google", { callbackUrl: `/settings` });
                     }}
                     className="w-full"

@@ -45,6 +45,7 @@ export async function proxy(req: NextRequest) {
         "/manifest.json",
         "/api/cron",
         "/api/auth/callback/google",
+        "/api/auth/error",
         "/terms",
         "/privacy",
         "/support",
