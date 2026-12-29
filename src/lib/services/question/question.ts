@@ -150,7 +150,11 @@ export async function createQuestion(
     }
 
     if (image) assertImageKeyInFolder(image, groupId);
-    if (questionType === QuestionType.Image) assertImageOptionsInGroup(finalOptions, groupId);
+    if (questionType === QuestionType.Image) {
+        assertImageOptionsInGroup(finalOptions, groupId);
+    } else if (!finalOptions.every((option) => typeof option === "string")) {
+        throw new ValidationError("Options must be text");
+    }
 
     if (questionType === QuestionType.Pairing) {
         if (!pairing) {

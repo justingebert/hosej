@@ -7,7 +7,12 @@ import { ValidationError } from "@/lib/api/errorHandling";
  * database use other layouts.
  */
 export function assertImageKeyInFolder(key: unknown, folder: string): asserts key is string {
-    if (typeof key !== "string" || !key.startsWith(`${folder}/`) || key.split("/").includes("..")) {
+    if (
+        typeof key !== "string" ||
+        key.length > 500 ||
+        !key.startsWith(`${folder}/`) ||
+        key.split("/").includes("..")
+    ) {
         throw new ValidationError("Invalid image");
     }
 }
