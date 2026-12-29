@@ -9,9 +9,10 @@ vi.mock("@/lib/auth/getAuthToken", () => ({
 vi.mock("@/lib/integrations/storage", () => import("@/test/fakes/storage"));
 
 import { setupTestDb, teardownTestDb, clearCollections } from "@/test/db";
-import { makeGroup, makeUser } from "@/test/factories";
+import { makeGroup, makeQuestion, makeUser } from "@/test/factories";
 import Question from "@/db/models/Question";
 import { POST } from "./route";
+import { POST as activate } from "./activate/route";
 import * as questionRoute from "./[questionId]/route";
 
 beforeAll(setupTestDb);
@@ -56,5 +57,44 @@ describe("POST /api/groups/[groupId]/question", () => {
 describe("a question that exists", () => {
     it("can't be changed", () => {
         expect(Object.keys(questionRoute)).toEqual(["GET"]);
+    });
+});
+
+describe("POST /api/groups/[groupId]/question/activate", () => {
+    const wait = async (count: number) => {
+        for (let i = 0; i < count; i++) await makeQuestion({ groupId });
+    };
+    const open = () => Question.countDocuments({ groupId, active: true });
+    const used = () => Question.countDocuments({ groupId, used: true });
+
+    it("opens the next question when none is open", async () => {
+        await wait(3);
+
+        expect(await (await send(activate)).json()).toEqual({ activated: 1 });
+        expect([await open(), await used()]).toEqual([1, 1]);
+    });
+
+    it("changes nothing while one is open", async () => {
+        await wait(3);
+
+        for (let i = 0; i < 3; i++) {
+            expect(await (await send(activate)).json()).toEqual({ activated: 1 });
+        }
+        expect([await open(), await used()]).toEqual([1, 1]);
+    });
+
+    it("ends none when someone else starts one at the same moment", async () => {
+        await wait(3);
+        await send(activate);
+        // What this request saw just before the other one was done.
+        vi.spyOn(Question, "countDocuments").mockResolvedValueOnce(0);
+
+        await send(activate);
+
+        expect(await open()).toBe(await used());
+    });
+
+    it("says so when nothing is left", async () => {
+        expect(await (await send(activate)).json()).toEqual({ activated: 0 });
     });
 });

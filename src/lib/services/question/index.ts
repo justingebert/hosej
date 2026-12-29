@@ -7,6 +7,7 @@ export {
     rateQuestion,
     getQuestionResults,
     activateSmartQuestions,
+    startQuestions,
     deactivateCurrentQuestions,
     parseVoteResponse,
 } from "./question";
