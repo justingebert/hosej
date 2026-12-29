@@ -1001,6 +1001,59 @@ describe("getQuestionResults", () => {
         expect(result.results).toHaveLength(2);
     });
 
+    // These exist on every plain object, so counting in one breaks on them.
+    const WORDS = ["constructor", "__proto__", "toString"];
+
+    it("counts words that every object already has", async () => {
+        const user = await makeUser();
+        const group = await makeGroup({ admin: user._id });
+        const q = await makeQuestion({ groupId: group._id, questionType: QuestionType.Text });
+        q.answers.push(
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            ...WORDS.map((word) => ({ user: user._id, response: [word], time: new Date() }) as any)
+        );
+        await q.save();
+
+        const { results } = await getQuestionResults(group._id.toString(), q._id.toString());
+
+        expect(results.map(({ option, count }) => [option, count])).toEqual(
+            WORDS.map((word) => [word, 1])
+        );
+        expect(Object.prototype).not.toHaveProperty("count");
+    });
+
+    it("counts words that every object already has in a pairing", async () => {
+        const user = await makeUser();
+        const group = await makeGroup({ admin: user._id });
+        const q = await Question.create({
+            groupId: group._id,
+            questionType: QuestionType.Pairing,
+            question: "Match",
+            active: true,
+            pairing: {
+                keySource: PairingKeySource.Custom,
+                mode: PairingMode.Open,
+                keys: WORDS,
+                values: WORDS,
+            },
+        });
+        // As it arrives: a literal { __proto__: … } would set the prototype instead.
+        const response = JSON.parse(
+            '{"constructor":"toString","__proto__":"constructor","toString":"__proto__"}'
+        );
+        const ids = [group._id, q._id].map(String) as [string, string];
+        await voteOnQuestion(...ids, user._id.toString(), response);
+
+        const { pairingResults } = await getQuestionResults(...ids);
+
+        expect(pairingResults?.map(({ key, topValue }) => [key, topValue])).toEqual([
+            ["constructor", "toString"],
+            ["__proto__", "constructor"],
+            ["toString", "__proto__"],
+        ]);
+        expect(Object.prototype).not.toHaveProperty("count");
+    });
+
     it("returns pairing results for pairing questions", async () => {
         const u1 = await makeUser({ username: "User1" });
         const u2 = await makeUser({ username: "User2" });

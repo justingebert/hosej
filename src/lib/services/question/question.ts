@@ -497,10 +497,10 @@ export async function getQuestionResults(
         const keyAggregation: Record<
             string,
             Record<string, { count: number; users: { userId: string; username: string }[] }>
-        > = {};
+        > = Object.create(null);
 
         for (const key of pairingKeys) {
-            keyAggregation[key] = {};
+            keyAggregation[key] = Object.create(null);
         }
 
         for (const answer of question.answers) {
@@ -550,7 +550,8 @@ export async function getQuestionResults(
 
     // Standard results
     type VoteDetail = { count: number; users: { userId: string; username: string }[] };
-    const voteDetails: Record<string, VoteDetail> = {};
+    // No plain {}: answers like "constructor" already exist on it.
+    const voteDetails: Record<string, VoteDetail> = Object.create(null);
 
     for (const answer of question.answers) {
         const user = {
