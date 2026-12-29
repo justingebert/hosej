@@ -1,9 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { Types } from "mongoose";
 import { isUserInGroup } from "@/lib/services/group";
 import type { AuthedContext } from "@/lib/api/withAuth";
 import { withAuthAndErrors } from "@/lib/api/withAuth";
-import { activateSmartQuestions } from "@/lib/services/question";
+import { startQuestions } from "@/lib/services/question";
 
 export const POST = withAuthAndErrors(
     async (
@@ -13,8 +12,8 @@ export const POST = withAuthAndErrors(
         const { groupId } = params;
         await isUserInGroup(userId, groupId);
 
-        const activated = await activateSmartQuestions(new Types.ObjectId(groupId));
+        const activated = await startQuestions(groupId);
 
-        return NextResponse.json({ activated: activated.length }, { status: 200 });
+        return NextResponse.json({ activated }, { status: 200 });
     }
 );

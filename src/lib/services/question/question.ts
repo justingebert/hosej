@@ -618,7 +618,16 @@ export async function deactivateCurrentQuestions(groupId: Types.ObjectId): Promi
  */
 export async function activateSmartQuestions(groupId: Types.ObjectId): Promise<IQuestion[]> {
     await deactivateCurrentQuestions(groupId);
+    return openNextQuestions(groupId);
+}
 
+/** For a member of a group without an open question. Returns how many are open now. */
+export async function startQuestions(groupId: string): Promise<number> {
+    const open = await Question.countDocuments({ groupId, used: true, active: true });
+    return open || (await openNextQuestions(new Types.ObjectId(groupId))).length;
+}
+
+async function openNextQuestions(groupId: Types.ObjectId): Promise<IQuestion[]> {
     const group = await Group.findById(groupId).orFail();
     const { questionCount } = group.features.questions.settings;
 
