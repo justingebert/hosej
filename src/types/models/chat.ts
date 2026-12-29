@@ -11,6 +11,7 @@ export enum EntityModel {
     Question = "Question",
     Rally = "Rally",
     Jukebox = "Jukebox",
+    Photobooth = "Photobooth",
 }
 
 export interface IChat {

@@ -5,6 +5,7 @@ export enum ActivityFeature {
     Question = "question",
     Rally = "rally",
     Jukebox = "jukebox",
+    Photobooth = "photobooth",
     System = "system",
 }
 
@@ -17,6 +18,8 @@ export enum ActivityType {
     JukeboxSongAdded = "jukebox:song_added",
     JukeboxRated = "jukebox:rated",
     JukeboxActivated = "jukebox:activated",
+    PhotoboothStarted = "photobooth:started",
+    PhotoboothPhoto = "photobooth:photo",
     ChatMessage = "chat:message",
 }
 
@@ -34,6 +37,9 @@ export interface IActivityEvent {
 export type ActivityEventDTO = ToDTO<IActivityEvent>;
 
 export type MissedActivitySummary = Record<
-    ActivityFeature.Question | ActivityFeature.Rally | ActivityFeature.Jukebox,
+    | ActivityFeature.Question
+    | ActivityFeature.Rally
+    | ActivityFeature.Jukebox
+    | ActivityFeature.Photobooth,
     number
 >;

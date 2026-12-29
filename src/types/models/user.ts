@@ -16,6 +16,7 @@ export const NOTIFICATION_PREF_KEYS = [
     "questionNew",
     "jukeboxNew",
     "rallyNew",
+    "photoboothNew",
     "chatMessage",
 ] as const;
 export type NotificationPrefKey = (typeof NOTIFICATION_PREF_KEYS)[number];
@@ -25,6 +26,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
     questionNew: true,
     jukeboxNew: true,
     rallyNew: true,
+    photoboothNew: true,
     chatMessage: true,
 };
 

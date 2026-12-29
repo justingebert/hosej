@@ -113,6 +113,7 @@ async function addMessageToChat(
         Question: ActivityFeature.Question,
         Rally: ActivityFeature.Rally,
         Jukebox: ActivityFeature.Jukebox,
+        Photobooth: ActivityFeature.Photobooth,
     };
     const feature = featureMap[chat.entityModel] ?? ActivityFeature.System;
 

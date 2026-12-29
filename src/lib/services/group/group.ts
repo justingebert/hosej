@@ -212,7 +212,7 @@ export async function updateGroup(
 }
 
 function applyFeatureUpdates(group: GroupDocument, features: UpdateGroupFeatures): void {
-    for (const featureName of ["questions", "rallies", "jukebox"] as const) {
+    for (const featureName of ["questions", "rallies", "jukebox", "photobooth"] as const) {
         const feature = features[featureName];
         if (!feature) continue;
 
@@ -224,6 +224,9 @@ function applyFeatureUpdates(group: GroupDocument, features: UpdateGroupFeatures
             }
         }
     }
+
+    // The next check picks a time that fits the new setting.
+    if (features.photobooth?.settings?.perWeek !== undefined) group.set("nextPhotoboothAt", null);
 }
 
 /**

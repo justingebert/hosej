@@ -32,7 +32,7 @@ const chatSchema = new mongoose.Schema<IChat>({
     entityModel: {
         type: String,
         required: true,
-        enum: ["Question", "Rally", "Jukebox"],
+        enum: ["Question", "Rally", "Jukebox", "Photobooth"],
     },
     createdAt: {
         type: Date,

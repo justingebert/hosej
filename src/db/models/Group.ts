@@ -16,6 +16,7 @@ const memberSchema = new mongoose.Schema<IGroupMember>({
         question: { type: Date, default: null },
         rally: { type: Date, default: null },
         jukebox: { type: Date, default: null },
+        photobooth: { type: Date, default: null },
     },
 });
 
@@ -57,7 +58,14 @@ const groupSchema = new mongoose.Schema<
                 activationDays: { type: [Number], default: [1] },
             },
         },
+        photobooth: {
+            settings: {
+                perWeek: { type: Number, default: 2 },
+            },
+        },
     },
+    // Left out of every normal read: it is a surprise, so it must never reach a client.
+    nextPhotoboothAt: { type: Date, default: null, select: false },
     createdAt: { type: Date, default: Date.now },
 });
 

@@ -41,6 +41,12 @@ const GroupFeaturesSchema = z
         jukebox: z.object({
             settings: JukeboxSettingsSchema.optional(),
         }),
+        photobooth: z.object({
+            settings: z
+                .object({ perWeek: z.number().int().min(0).max(7) })
+                .partial()
+                .optional(),
+        }),
     })
     .partial();
 
