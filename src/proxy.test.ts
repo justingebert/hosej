@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { proxy } from "./proxy";
 
@@ -33,5 +33,35 @@ describe("proxy without a login", () => {
         const res = await get("/api/groups");
 
         expect(res.status).toBe(401);
+    });
+});
+
+describe("proxy with rate limits", () => {
+    async function getWithLimit(limit: () => Promise<{ success: boolean; reset: number }>) {
+        vi.resetModules();
+        vi.doMock("@/lib/rateLimit", async (importOriginal) => ({
+            ...(await importOriginal<typeof import("@/lib/rateLimit")>()),
+            rateLimitEnabled: true,
+            authLimiter: { limit },
+        }));
+        const { proxy } = await import("./proxy");
+        vi.doUnmock("@/lib/rateLimit");
+        return proxy(new NextRequest("https://www.hosej.app/api/auth/session"));
+    }
+
+    it("refuses what is over the limit", async () => {
+        const res = await getWithLimit(async () => ({ success: false, reset: Date.now() }));
+
+        expect(res.status).toBe(429);
+    });
+
+    it("lets requests through when Upstash fails", async () => {
+        const report = vi.spyOn(console, "error").mockImplementation(() => {});
+        const res = await getWithLimit(async () => {
+            throw new Error("ERR max requests");
+        });
+
+        expect(res.headers.get("x-middleware-next")).toBe("1");
+        expect(report).toHaveBeenCalledOnce();
     });
 });

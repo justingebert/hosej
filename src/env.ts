@@ -23,6 +23,9 @@ function optionalEnv(name: string): string | undefined {
     return process.env[name] || undefined;
 }
 
+/** Needed on the live site, optional for previews and development. */
+const productionEnv = process.env.VERCEL_ENV === "production" ? requireEnv : optionalEnv;
+
 /** Validated server env — import and use instead of raw process.env */
 export const env = {
     // Database
@@ -56,9 +59,9 @@ export const env = {
     // Cron
     CRON_SECRET: requireEnv("CRON_SECRET"),
 
-    // Upstash (optional — rate limiting disabled when missing)
-    UPSTASH_REDIS_REST_URL: optionalEnv("UPSTASH_REDIS_REST_URL"),
-    UPSTASH_REDIS_REST_TOKEN: optionalEnv("UPSTASH_REDIS_REST_TOKEN"),
+    // Upstash (rate limiting is off without it)
+    UPSTASH_REDIS_REST_URL: productionEnv("UPSTASH_REDIS_REST_URL"),
+    UPSTASH_REDIS_REST_TOKEN: productionEnv("UPSTASH_REDIS_REST_TOKEN"),
 
     // Sentry (optional - error tracking/session replay for deployment
     SENTRY_AUTH_TOKEN: optionalEnv("SENTRY_AUTH_TOKEN"),
