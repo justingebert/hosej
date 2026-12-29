@@ -46,7 +46,6 @@ describe("createQuestion", () => {
             category: "general",
             questionType: QuestionType.Custom,
             question: "Test?",
-            submittedBy: user._id.toString(),
             options: ["A", "B"],
         });
 
@@ -72,7 +71,6 @@ describe("createQuestion", () => {
                 category: "",
                 questionType: QuestionType.Custom,
                 question: "Test?",
-                submittedBy: user._id.toString(),
             })
         ).rejects.toThrow(ValidationError);
     });
@@ -88,7 +86,6 @@ describe("createQuestion", () => {
             category: "fun",
             questionType: QuestionType.Rating,
             question: "Rate this?",
-            submittedBy: user._id.toString(),
         });
 
         expect(result.options).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
@@ -105,7 +102,6 @@ describe("createQuestion", () => {
             category: "fun",
             questionType: QuestionType.Pairing,
             question: "Match members to traits",
-            submittedBy: user._id.toString(),
             pairing: {
                 keySource: PairingKeySource.Custom,
                 mode: PairingMode.Exclusive,
@@ -126,7 +122,6 @@ describe("createQuestion", () => {
                 category: "fun",
                 questionType: QuestionType.Pairing,
                 question: "Match?",
-                submittedBy: user._id.toString(),
             })
         ).rejects.toThrow(ValidationError);
     });
@@ -140,7 +135,6 @@ describe("createQuestion", () => {
                 category: "fun",
                 questionType: QuestionType.Pairing,
                 question: "Match?",
-                submittedBy: user._id.toString(),
                 pairing: {
                     keySource: PairingKeySource.Custom,
                     mode: PairingMode.Open,
@@ -160,7 +154,6 @@ describe("createQuestion", () => {
                 category: "fun",
                 questionType: QuestionType.Pairing,
                 question: "Match?",
-                submittedBy: user._id.toString(),
                 pairing: {
                     keySource: PairingKeySource.Custom,
                     mode: PairingMode.Exclusive,
@@ -183,7 +176,6 @@ describe("createQuestion allowNewOptions", () => {
             category: "general",
             questionType,
             question: "Test?",
-            submittedBy: user._id.toString(),
             options: ["A", "B"],
             allowNewOptions,
         });
@@ -211,7 +203,6 @@ describe("createQuestion images", () => {
             category: "Daily",
             questionType: data.options ? QuestionType.Image : QuestionType.Text,
             question: "Test?",
-            submittedBy: user._id.toString(),
             ...data,
         });
     }
@@ -229,7 +220,6 @@ describe("createQuestion images", () => {
             category: "Daily",
             questionType: QuestionType.Image,
             question: "Which one?",
-            submittedBy: user._id.toString(),
             image,
             options,
         });

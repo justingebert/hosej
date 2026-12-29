@@ -8,12 +8,12 @@ const PairingConfigSchema = z.object({
     values: z.array(z.string()),
 });
 
+/** Apps also send `submittedBy`. It is ignored: the author is whoever is signed in. */
 export const CreateQuestionSchema = z
     .object({
         category: z.string().min(1, "category is required").max(100),
         questionType: z.enum(QuestionType),
         question: z.string().min(1, "question is required").max(5000),
-        submittedBy: z.string().min(1),
         multiSelect: z.boolean().default(false),
         image: z.string().optional(),
         options: z.array(z.unknown()).optional(),

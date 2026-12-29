@@ -113,7 +113,6 @@ export async function createQuestion(
         category: string;
         questionType: QuestionType;
         question: string;
-        submittedBy: string;
         multiSelect?: boolean;
         image?: string;
         options?: unknown[];
@@ -125,14 +124,13 @@ export async function createQuestion(
         category,
         questionType,
         question,
-        submittedBy,
         multiSelect,
         image,
         options,
         allowNewOptions,
         pairing,
     } = data;
-    if (!category || !questionType || !question || !submittedBy) {
+    if (!category || !questionType || !question) {
         throw new ValidationError("Missing required fields");
     }
 
@@ -175,7 +173,7 @@ export async function createQuestion(
         options: finalOptions,
         allowNewOptions: questionType === QuestionType.Custom ? allowNewOptions : undefined,
         pairing,
-        submittedBy,
+        submittedBy: userId,
     });
     await newQuestion.save();
 
