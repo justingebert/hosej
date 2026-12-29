@@ -6,7 +6,6 @@ export {
     voteOnQuestion,
     rateQuestion,
     getQuestionResults,
-    updateQuestionAttachments,
     activateSmartQuestions,
     deactivateCurrentQuestions,
     parseVoteResponse,

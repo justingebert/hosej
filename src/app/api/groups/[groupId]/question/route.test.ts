@@ -12,6 +12,7 @@ import { setupTestDb, teardownTestDb, clearCollections } from "@/test/db";
 import { makeGroup, makeUser } from "@/test/factories";
 import Question from "@/db/models/Question";
 import { POST } from "./route";
+import * as questionRoute from "./[questionId]/route";
 
 beforeAll(setupTestDb);
 afterAll(teardownTestDb);
@@ -49,5 +50,11 @@ describe("POST /api/groups/[groupId]/question", () => {
 
         const authors = (await Question.find()).map((q) => q.submittedBy?.toString());
         expect(authors).toEqual([userId, userId]);
+    });
+});
+
+describe("a question that exists", () => {
+    it("can't be changed", () => {
+        expect(Object.keys(questionRoute)).toEqual(["GET"]);
     });
 });
