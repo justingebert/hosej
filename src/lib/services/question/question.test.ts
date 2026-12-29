@@ -787,6 +787,22 @@ describe("voteOnQuestion with a new option", () => {
         expect(await points()).toEqual([VOTED_QUESTION_POINTS, 0, 0]);
     });
 
+    it("lets the others vote for it like for any option", async () => {
+        const { ada, bo, cy, vote, reload } = await setup({ multiSelect: true });
+
+        await vote(ada, ["Tea", "Juice"], "Juice");
+        await vote(bo, ["Juice", "Water"]);
+        await vote(cy, ["Juice", "Soda"], "Soda");
+
+        const q = await reload();
+        expect(q.options).toEqual(["Tea", "Milk ", "Water", "Juice", "Soda"]);
+        expect(responses(q)).toEqual([
+            ["Tea", "Juice"],
+            ["Juice", "Water"],
+            ["Juice", "Soda"],
+        ]);
+    });
+
     it("counts for the existing option when it is the same", async () => {
         const { ada, bo, vote, reload } = await setup({ multiSelect: true });
 
