@@ -21,8 +21,7 @@ export const GET = withErrorHandling(async (req: NextRequest) => {
     //TODO this sends multiple notifications to one user could get spammy over time - somehow layer notifications into group?
     for (const group of groups) {
         try {
-            // Smart activation: 1 custom + 1 template question. An empty pool is
-            // silent by design — the "question jar is empty" nag was removed.
+            // An empty pool is silent by design — the "question jar is empty" nag was removed.
             const questions = await activateSmartQuestions(group._id);
             if (questions.length > 0) {
                 await sendNotification({

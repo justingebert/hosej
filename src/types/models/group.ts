@@ -25,11 +25,17 @@ export interface IGroupJukeboxSettings {
     activationDays: number[];
 }
 
+/** When a pack question comes: for a spot no own question fills, always one a day, or never. */
+export const PACK_QUESTIONS = ["ifNeeded", "always", "never"] as const;
+export type PackQuestions = (typeof PACK_QUESTIONS)[number];
+
 // Every group runs every feature — these carry settings only, no on/off flag.
 export interface IGroupFeatures {
     questions: {
         settings: {
+            /** How many questions open each day. */
             questionCount: number;
+            packQuestions: PackQuestions;
             lastQuestionDate: Date | null;
             packs: string[];
         };

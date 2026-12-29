@@ -638,39 +638,30 @@ export async function deactivateCurrentQuestions(groupId: Types.ObjectId): Promi
 }
 
 /**
- * Smart question activation: activates one custom (user-submitted) question
- * and one template question if available.
+ * Ends the day's questions and opens the next ones, as many as the group wants.
+ * The members' own questions come first, the oldest first, and packs fill the
+ * spots that are left, unless the group's settings say otherwise.
  */
 export async function activateSmartQuestions(groupId: Types.ObjectId): Promise<IQuestion[]> {
     await deactivateCurrentQuestions(groupId);
 
-    const activatedQuestions: IQuestion[] = [];
+    const group = await Group.findById(groupId).orFail();
+    const { questionCount, packQuestions } = group.features.questions.settings;
 
-    // 1. Custom question (user-submitted)
-    const customQuestion = await Question.findOne({
-        groupId,
-        submittedBy: { $exists: true, $ne: null },
-        used: false,
-        active: false,
-    }).sort({ createdAt: 1 });
+    const waiting = (submittedBy: null | { $ne: null }) =>
+        Question.find({ groupId, submittedBy, used: false, active: false })
+            .sort({ createdAt: 1 })
+            .limit(questionCount);
+    const own = await waiting({ $ne: null });
+    const fromPacks = packQuestions === "never" ? [] : await waiting(null);
 
-    if (customQuestion) {
-        await activateQuestion(customQuestion);
-        activatedQuestions.push(customQuestion);
-    }
+    // One question a day is never kept for a pack: own questions would never get their turn.
+    const keptForPacks = packQuestions === "always" && questionCount > 1 ? 1 : 0;
+    const packSpots = Math.max(keptForPacks, questionCount - own.length);
+    const packPicks = fromPacks.slice(0, packSpots);
+    const activatedQuestions = [...own.slice(0, questionCount - packPicks.length), ...packPicks];
 
-    // 2. Template question
-    const templateQuestion = await Question.findOne({
-        groupId,
-        $or: [{ submittedBy: null }, { submittedBy: { $exists: false } }],
-        used: false,
-        active: false,
-    }).sort({ createdAt: 1 });
-
-    if (templateQuestion) {
-        await activateQuestion(templateQuestion);
-        activatedQuestions.push(templateQuestion);
-    }
+    for (const question of activatedQuestions) await activateQuestion(question);
 
     for (const q of activatedQuestions) {
         recordActivity({

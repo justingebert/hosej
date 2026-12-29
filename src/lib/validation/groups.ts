@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GROUP_LANGUAGES } from "@/types/models/group";
+import { GROUP_LANGUAGES, PACK_QUESTIONS } from "@/types/models/group";
 import { QuestionType } from "@/types/models/question";
 
 const JukeboxSettingsSchema = z
@@ -23,6 +23,7 @@ const GroupFeaturesSchema = z
             settings: z
                 .object({
                     questionCount: z.number().int().min(1).max(3),
+                    packQuestions: z.enum(PACK_QUESTIONS),
                     packs: z.array(z.string()).optional(),
                 })
                 .partial()
