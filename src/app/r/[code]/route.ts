@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { ownTarget } from "@/lib/utils/ownTarget";
 
 const SOURCE_COOKIE = "hosej_src";
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
@@ -13,8 +14,8 @@ export async function GET(
     const { code } = await context.params;
     const safeCode = CODE_PATTERN.test(code) ? code : "invalid";
 
-    const to = req.nextUrl.searchParams.get("to");
-    const target = new URL(to && to.startsWith("/") ? to : "/", req.nextUrl.origin);
+    const { origin, searchParams } = req.nextUrl;
+    const target = new URL(ownTarget(searchParams.get("to"), origin, "/"), origin);
     target.searchParams.set("utm_source", safeCode);
     target.searchParams.set("utm_medium", "qr");
     target.searchParams.set("utm_campaign", DEFAULT_CAMPAIGN);

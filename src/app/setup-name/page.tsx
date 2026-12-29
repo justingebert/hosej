@@ -8,12 +8,13 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { HoseJLoader } from "@/components/ui/custom/HoseJLoader";
 import { trackSignup } from "@/lib/analytics/events";
+import { ownCallbackUrl } from "@/lib/utils/ownTarget";
 
 function SetupNameContent() {
     const { data: session, status, update } = useSession();
     const router = useRouter();
     const searchParams = useSearchParams();
-    const callbackUrl = searchParams?.get("callbackUrl") || "/groups";
+    const callbackUrl = ownCallbackUrl(searchParams?.get("callbackUrl"));
     const { toast } = useToast();
     const [name, setName] = useState("");
     const [submitting, setSubmitting] = useState(false);
