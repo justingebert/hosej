@@ -13,7 +13,6 @@ import {
     voteOnQuestion,
     rateQuestion,
     getQuestionResults,
-    updateQuestionAttachments,
     activateSmartQuestions,
     deactivateCurrentQuestions,
     parseVoteResponse,
@@ -1092,106 +1091,6 @@ describe("getQuestionResults", () => {
         expect(
             aliceResult.valueCounts.flatMap((vc) => vc.users.map((u) => u.userId)).sort()
         ).toEqual([u1._id.toString(), u2._id.toString()].sort());
-    });
-});
-
-describe("updateQuestionAttachments", () => {
-    it("attaches an image to a question", async () => {
-        const user = await makeUser();
-        const group = await makeGroup({ admin: user._id });
-        const q = await makeQuestion({ groupId: group._id });
-
-        await updateQuestionAttachments(group._id.toString(), q._id.toString(), {
-            imageKey: `${group._id}/question/q1/img`,
-        });
-
-        const reloaded = await Question.findById(q._id);
-        expect(reloaded?.image).toBe(`${group._id}/question/q1/img`);
-    });
-
-    it("attaches options to a question", async () => {
-        const user = await makeUser();
-        const group = await makeGroup({ admin: user._id });
-        const q = await makeQuestion({ groupId: group._id });
-
-        await updateQuestionAttachments(group._id.toString(), q._id.toString(), {
-            options: ["X", "Y", "Z"],
-        });
-
-        const reloaded = await Question.findById(q._id);
-        expect(reloaded?.options).toEqual(["X", "Y", "Z"]);
-    });
-
-    it("attaches both image and options in one call", async () => {
-        const user = await makeUser();
-        const group = await makeGroup({ admin: user._id });
-        const q = await makeQuestion({ groupId: group._id });
-
-        await updateQuestionAttachments(group._id.toString(), q._id.toString(), {
-            imageKey: `${group._id}/question/q1/img`,
-            options: ["A", "B"],
-        });
-
-        const reloaded = await Question.findById(q._id);
-        expect(reloaded?.image).toBe(`${group._id}/question/q1/img`);
-        expect(reloaded?.options).toEqual(["A", "B"]);
-    });
-
-    it("throws ValidationError when neither imageKey nor options provided", async () => {
-        const user = await makeUser();
-        const group = await makeGroup({ admin: user._id });
-        const q = await makeQuestion({ groupId: group._id });
-
-        await expect(
-            updateQuestionAttachments(group._id.toString(), q._id.toString(), {})
-        ).rejects.toThrow(ValidationError);
-    });
-
-    it("throws ValidationError when options is empty array", async () => {
-        const user = await makeUser();
-        const group = await makeGroup({ admin: user._id });
-        const q = await makeQuestion({ groupId: group._id });
-
-        await expect(
-            updateQuestionAttachments(group._id.toString(), q._id.toString(), { options: [] })
-        ).rejects.toThrow(ValidationError);
-    });
-
-    it("throws NotFoundError when question not found", async () => {
-        const user = await makeUser();
-        const group = await makeGroup({ admin: user._id });
-
-        await expect(
-            updateQuestionAttachments(group._id.toString(), new Types.ObjectId().toString(), {
-                imageKey: `${group._id}/question/q1/img`,
-            })
-        ).rejects.toThrow(NotFoundError);
-    });
-
-    it("rejects an image stored under another group", async () => {
-        const group = await makeGroup();
-        const q = await makeQuestion({ groupId: group._id });
-
-        await expect(
-            updateQuestionAttachments(group._id.toString(), q._id.toString(), {
-                imageKey: `${new Types.ObjectId()}/question/q1/img`,
-            })
-        ).rejects.toThrow(ValidationError);
-    });
-
-    it("rejects image options stored under another group", async () => {
-        const group = await makeGroup();
-        const q = await makeQuestion({
-            groupId: group._id,
-            questionType: QuestionType.Image,
-            options: [{ key: `${group._id}/question-option/q1/a` }],
-        });
-
-        await expect(
-            updateQuestionAttachments(group._id.toString(), q._id.toString(), {
-                options: [{ key: `${new Types.ObjectId()}/question-option/q1/a` }],
-            })
-        ).rejects.toThrow(ValidationError);
     });
 });
 

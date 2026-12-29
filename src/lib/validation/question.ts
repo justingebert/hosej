@@ -64,11 +64,6 @@ export const CreateQuestionSchema = z
         { message: "Exclusive pairing requires at least as many values as keys" }
     );
 
-export const UpdateQuestionAttachmentsSchema = z.object({
-    imageKey: z.string().optional(),
-    options: z.array(z.unknown()).optional(),
-});
-
 export const VoteOnQuestionSchema = z.object({
     response: z.unknown(),
     newOption: z.string().trim().min(1).max(150).optional(),

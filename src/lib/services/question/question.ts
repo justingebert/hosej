@@ -596,35 +596,6 @@ export async function getQuestionResults(
     };
 }
 
-export async function updateQuestionAttachments(
-    groupId: string,
-    questionId: string,
-    data: { imageKey?: string; options?: unknown[] }
-): Promise<void> {
-    if (!data.imageKey && !data.options) {
-        throw new ValidationError("At least one of imageKey or options is required");
-    }
-    if (data.options && (!Array.isArray(data.options) || data.options.length === 0)) {
-        throw new ValidationError("Options must be a non-empty array");
-    }
-
-    const question = await Question.findOne({ groupId, _id: questionId });
-    if (!question) throw new NotFoundError("Question not found");
-
-    if (data.imageKey) {
-        assertImageKeyInFolder(data.imageKey, groupId);
-        question.image = data.imageKey;
-    }
-    if (data.options) {
-        if (question.questionType === QuestionType.Image) {
-            assertImageOptionsInGroup(data.options, groupId);
-        }
-        question.options = data.options;
-    }
-
-    await question.save();
-}
-
 // ─── Activation (cron) ──────────────────────────────────────────────────────
 
 export async function deactivateCurrentQuestions(groupId: Types.ObjectId): Promise<void> {
