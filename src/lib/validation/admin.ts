@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { PairingKeySource, PairingMode, QuestionType } from "@/types/models/question";
-import { PackType, QuestionPackStatus } from "@/types/models/questionPack";
+import { PackType, PackStatus } from "@/types/models/pack";
 
 export const UpdatePackSchema = z
     .object({
-        status: z.enum(QuestionPackStatus).optional(),
+        status: z.enum(PackStatus).optional(),
         tags: z.array(z.string().min(1)).optional(),
     })
     .refine((v) => v.status !== undefined || v.tags !== undefined, {

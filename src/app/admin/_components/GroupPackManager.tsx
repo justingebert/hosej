@@ -18,7 +18,7 @@ import { Check, ChevronsUpDown, Package } from "lucide-react";
 import { cn } from "@/lib/utils/utils";
 import useSWR from "swr";
 import fetcher from "@/lib/fetcher";
-import type { QuestionPackDTO } from "@/types/models/questionPack";
+import type { PackDTO } from "@/types/models/pack";
 
 interface AdminGroup {
     _id: string;
@@ -26,7 +26,7 @@ interface AdminGroup {
     memberCount: number;
 }
 
-type PackWithStatus = QuestionPackDTO & { added: boolean };
+type PackWithStatus = PackDTO & { added: boolean };
 
 export default function GroupPackManager() {
     const { toast } = useToast();

@@ -10,41 +10,41 @@ import { useToast } from "@/hooks/use-toast";
 import { Layers, Trash2 } from "lucide-react";
 import useSWR from "swr";
 import fetcher from "@/lib/fetcher";
-import type { QuestionPackDTO } from "@/types/models/questionPack";
-import { PackType, QuestionPackStatus } from "@/types/models/questionPack";
+import type { PackDTO } from "@/types/models/pack";
+import { PackType, PackStatus } from "@/types/models/pack";
 
 type StatusAction =
-    | { label: "Deprecate"; next: QuestionPackStatus.Deprecated }
-    | { label: "Restore"; next: QuestionPackStatus.Active }
-    | { label: "Archive"; next: QuestionPackStatus.Archived };
+    | { label: "Deprecate"; next: PackStatus.Deprecated }
+    | { label: "Restore"; next: PackStatus.Active }
+    | { label: "Archive"; next: PackStatus.Archived };
 
-function actionsFor(status: QuestionPackStatus | undefined): StatusAction[] {
+function actionsFor(status: PackStatus | undefined): StatusAction[] {
     switch (status) {
-        case QuestionPackStatus.Deprecated:
+        case PackStatus.Deprecated:
             return [
-                { label: "Restore", next: QuestionPackStatus.Active },
-                { label: "Archive", next: QuestionPackStatus.Archived },
+                { label: "Restore", next: PackStatus.Active },
+                { label: "Archive", next: PackStatus.Archived },
             ];
-        case QuestionPackStatus.Archived:
-            return [{ label: "Restore", next: QuestionPackStatus.Active }];
-        case QuestionPackStatus.Active:
+        case PackStatus.Archived:
+            return [{ label: "Restore", next: PackStatus.Active }];
+        case PackStatus.Active:
         default:
             return [
-                { label: "Deprecate", next: QuestionPackStatus.Deprecated },
-                { label: "Archive", next: QuestionPackStatus.Archived },
+                { label: "Deprecate", next: PackStatus.Deprecated },
+                { label: "Archive", next: PackStatus.Archived },
             ];
     }
 }
 
 function statusBadgeVariant(
-    status: QuestionPackStatus | undefined
+    status: PackStatus | undefined
 ): "default" | "secondary" | "outline" | "destructive" {
     switch (status) {
-        case QuestionPackStatus.Deprecated:
+        case PackStatus.Deprecated:
             return "secondary";
-        case QuestionPackStatus.Archived:
+        case PackStatus.Archived:
             return "outline";
-        case QuestionPackStatus.Active:
+        case PackStatus.Active:
         default:
             return "default";
     }
@@ -54,13 +54,12 @@ export default function PackLifecycleCard() {
     const { toast } = useToast();
     const [busyPackId, setBusyPackId] = useState<string | null>(null);
 
-    const { data: packs, mutate } = useSWR<QuestionPackDTO[]>(
-        "/api/admin/question-packs",
-        fetcher,
-        { onError: () => {}, shouldRetryOnError: false }
-    );
+    const { data: packs, mutate } = useSWR<PackDTO[]>("/api/admin/question-packs", fetcher, {
+        onError: () => {},
+        shouldRetryOnError: false,
+    });
 
-    const changeStatus = async (packId: string, status: QuestionPackStatus) => {
+    const changeStatus = async (packId: string, status: PackStatus) => {
         setBusyPackId(packId);
         try {
             const response = await fetch(`/api/admin/question-packs/${packId}`, {
@@ -87,7 +86,7 @@ export default function PackLifecycleCard() {
         }
     };
 
-    const deletePack = async (pack: QuestionPackDTO) => {
+    const deletePack = async (pack: PackDTO) => {
         setBusyPackId(pack.packId);
         try {
             const response = await fetch(`/api/admin/question-packs/${pack.packId}`, {
@@ -143,7 +142,7 @@ export default function PackLifecycleCard() {
                                         variant={statusBadgeVariant(pack.status)}
                                         className="text-xs shrink-0"
                                     >
-                                        {pack.status ?? QuestionPackStatus.Active}
+                                        {pack.status ?? PackStatus.Active}
                                     </Badge>
                                 </div>
                                 <p className="text-xs text-muted-foreground truncate">
