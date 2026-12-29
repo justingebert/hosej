@@ -5,6 +5,7 @@ export interface IFeatureSeenAt {
     question: Date | null;
     rally: Date | null;
     jukebox: Date | null;
+    photobooth: Date | null;
 }
 
 export interface IGroupMember {
@@ -48,6 +49,12 @@ export interface IGroupFeatures {
     jukebox: {
         settings: IGroupJukeboxSettings;
     };
+    photobooth: {
+        settings: {
+            /** From 0, off, to 7, daily. */
+            perWeek: number;
+        };
+    };
 }
 
 /**
@@ -63,6 +70,8 @@ export interface IGroup {
     language: GroupLanguage;
     members: IGroupMember[];
     features: IGroupFeatures;
+    /** Secret, and only there when asked for with `select`. `null`: none picked yet. */
+    nextPhotoboothAt?: Date | null;
     createdAt: Date;
 }
 
@@ -84,6 +93,9 @@ export interface UpdateGroupFeatures {
     };
     jukebox?: {
         settings?: Partial<IGroupJukeboxSettings>;
+    };
+    photobooth?: {
+        settings?: Partial<IGroupFeatures["photobooth"]["settings"]>;
     };
 }
 

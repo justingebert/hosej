@@ -5,6 +5,7 @@ import type { ToDTO } from "@/types/common";
 export enum ReportTargetType {
     Message = "message",
     RallySubmission = "rallySubmission",
+    PhotoboothPhoto = "photoboothPhoto",
     User = "user",
 }
 

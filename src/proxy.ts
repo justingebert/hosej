@@ -44,6 +44,7 @@ export async function proxy(req: NextRequest) {
         "/api/auth/mobile/logout",
         "/manifest.json",
         "/api/cron",
+        "/api/cron/photobooths",
         "/api/auth/callback/google",
         "/api/auth/error",
         "/terms",

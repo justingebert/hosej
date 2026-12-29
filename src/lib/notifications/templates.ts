@@ -10,6 +10,7 @@ export enum NotificationEvent {
     RallyStarted = "rally_started",
     RallyVoting = "rally_voting",
     RallyResults = "rally_results",
+    PhotoboothStarted = "photobooth_started",
 }
 
 export type NotificationContext = {
@@ -129,6 +130,28 @@ const TEMPLATES: Record<NotificationEvent, LangMap> = {
             chaos: {
                 title: "📷 {groupName} Ergebnisse sind da 📷",
                 body: "Jemand hat gewonnen und es ist vielleicht nicht wer du denkst 👑",
+            },
+        },
+    },
+    [NotificationEvent.PhotoboothStarted]: {
+        en: {
+            default: {
+                title: "{groupName}",
+                body: "Photobooth! What are you up to? 📸",
+            },
+            chaos: {
+                title: "📸 {groupName} Photobooth 📸",
+                body: "Drop everything. No, not the phone.",
+            },
+        },
+        de: {
+            default: {
+                title: "{groupName}",
+                body: "Photobooth! Was machst du gerade? 📸",
+            },
+            chaos: {
+                title: "📸 {groupName} Photobooth 📸",
+                body: "Alles stehen und liegen lassen. Außer dem Handy.",
             },
         },
     },

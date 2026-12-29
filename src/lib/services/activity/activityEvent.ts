@@ -5,13 +5,15 @@ import User from "@/db/models/User";
 import { Types } from "mongoose";
 import { NotFoundError, ValidationError } from "@/lib/api/errorHandling";
 import { ActivityFeature } from "@/types/models/activityEvent";
+import type { IFeatureSeenAt } from "@/types/models/group";
 import type { ActivityType, MissedActivitySummary } from "@/types/models/activityEvent";
 
 /** Map ActivityFeature enum to the lastSeenAt sub-field key */
-const FEATURE_TO_SEEN_KEY: Record<string, "question" | "rally" | "jukebox"> = {
+const FEATURE_TO_SEEN_KEY: Record<string, keyof IFeatureSeenAt> = {
     [ActivityFeature.Question]: "question",
     [ActivityFeature.Rally]: "rally",
     [ActivityFeature.Jukebox]: "jukebox",
+    [ActivityFeature.Photobooth]: "photobooth",
 };
 
 /** The features that carry a per-user "seen" watermark. */
@@ -19,6 +21,7 @@ const TRACKED_FEATURES = [
     ActivityFeature.Question,
     ActivityFeature.Rally,
     ActivityFeature.Jukebox,
+    ActivityFeature.Photobooth,
 ] as const;
 
 /**
@@ -74,12 +77,13 @@ export async function getMissedActivity(
     if (!member) throw new NotFoundError("User is not a member of this group");
 
     const defaultSince = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const lastSeenAt = member.lastSeenAt ?? { question: null, rally: null, jukebox: null };
+    const lastSeenAt: Partial<IFeatureSeenAt> = member.lastSeenAt ?? {};
 
     const summary: MissedActivitySummary = {
         [ActivityFeature.Question]: 0,
         [ActivityFeature.Rally]: 0,
         [ActivityFeature.Jukebox]: 0,
+        [ActivityFeature.Photobooth]: 0,
     };
 
     // Query each feature separately using its own "since" timestamp
@@ -134,8 +138,14 @@ export async function markFeatureSeen(
  *
  * The count is the sum of the same per-feature counts getMissedActivity
  * returns, so a group's badge always agrees with the feature badges inside it.
+ *
+ * Photobooths only count for a client that says it has them: the web app and older
+ * versions of the app can't open one, so there the badge would never go away.
  */
-export async function getGroupsWithActivity(userId: string): Promise<Record<string, number>> {
+export async function getGroupsWithActivity(
+    userId: string,
+    { withPhotobooth = false } = {}
+): Promise<Record<string, number>> {
     await dbConnect();
 
     const user = await User.findById(userId);
@@ -152,18 +162,21 @@ export async function getGroupsWithActivity(userId: string): Promise<Record<stri
 
     // One clause per (group, feature) so every feature is compared against its
     // OWN watermark. Collapsing to a single baseline (this previously used the
-    // oldest watermark across the three) widens each group's window to its most
+    // oldest watermark across them) widens each group's window to its most
     // neglected feature, which re-counts activity the user has already seen —
     // the group badge then lights up while the feature badges inside read zero.
     const clauses: Record<string, unknown>[] = [];
+    const features = TRACKED_FEATURES.filter(
+        (feature) => withPhotobooth || feature !== ActivityFeature.Photobooth
+    );
 
     for (const group of groups) {
         result[group._id.toString()] = 0;
 
         const member = group.members.find((m) => m.user.equals(userObjectId));
-        const lastSeenAt = member?.lastSeenAt ?? { question: null, rally: null, jukebox: null };
+        const lastSeenAt: Partial<IFeatureSeenAt> = member?.lastSeenAt ?? {};
 
-        for (const feature of TRACKED_FEATURES) {
+        for (const feature of features) {
             clauses.push({
                 groupId: group._id,
                 feature,

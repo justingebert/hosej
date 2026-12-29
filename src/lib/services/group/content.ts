@@ -1,6 +1,7 @@
 import type { Types } from "mongoose";
 import Chat from "@/db/models/Chat";
 import Jukebox from "@/db/models/Jukebox";
+import Photobooth from "@/db/models/Photobooth";
 import Question from "@/db/models/Question";
 import Rally from "@/db/models/Rally";
 
@@ -12,6 +13,7 @@ export async function deleteGroupContent(groupId: string | Types.ObjectId): Prom
     await Promise.all([
         Chat.deleteMany({ group: groupId }),
         Jukebox.deleteMany({ groupId }),
+        Photobooth.deleteMany({ groupId }),
         Question.deleteMany({ groupId }),
         Rally.deleteMany({ groupId }),
     ]);

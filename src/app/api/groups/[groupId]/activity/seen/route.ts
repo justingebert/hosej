@@ -17,7 +17,9 @@ export const POST = withAuthAndErrors(
         const body = await req.json();
         const feature = body?.feature;
         if (!feature || typeof feature !== "string") {
-            throw new ValidationError("feature is required (question, rally, or jukebox)");
+            throw new ValidationError(
+                "feature is required (question, rally, jukebox or photobooth)"
+            );
         }
 
         const lastSeenAt = await markFeatureSeen(groupId, userId, feature);

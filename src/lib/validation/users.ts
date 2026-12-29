@@ -33,6 +33,7 @@ const NotificationPrefsSchema = z
         questionNew: z.boolean(),
         jukeboxNew: z.boolean(),
         rallyNew: z.boolean(),
+        photoboothNew: z.boolean(),
         chatMessage: z.boolean(),
     })
     .partial();
