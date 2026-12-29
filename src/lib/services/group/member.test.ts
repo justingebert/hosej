@@ -277,6 +277,9 @@ describe("removeMember", () => {
 });
 
 describe("addPointsToMember", () => {
+    const saved = async (group: { _id: Types.ObjectId }) =>
+        (await Group.findById(group._id).orFail()).members[0];
+
     it("adds points to member", async () => {
         const user = await makeUser();
         const group = await makeGroup({
@@ -286,9 +289,42 @@ describe("addPointsToMember", () => {
 
         await addPointsToMember(group, user._id.toString(), 5);
 
-        expect(group.members[0].points).toBe(15);
-        const reloaded = await Group.findById(group._id);
-        expect(reloaded?.members[0].points).toBe(15);
+        expect((await saved(group)).points).toBe(15);
+    });
+
+    it("gives everyone their points when several get some at the same moment", async () => {
+        const users = await Promise.all(Array.from({ length: 5 }, () => makeUser()));
+        const { _id } = await makeGroup({
+            admin: users[0]._id,
+            members: users.map((user) => ({ user: user._id, name: "u" })),
+        });
+        // Like groups from before Rally packs: Mongoose fills the list in, and saving the
+        // whole group then only works for the first one.
+        await Group.collection.updateOne(
+            { _id },
+            { $unset: { "features.rallies.settings.packs": 1 } }
+        );
+        const loaded = await Promise.all(users.map(() => Group.findById(_id).orFail()));
+
+        await Promise.all(users.map((user, i) => addPointsToMember(loaded[i], user._id, 1)));
+
+        const { members } = await Group.findById(_id).orFail();
+        expect(members.map(({ points, streak }) => [points, streak])).toEqual(
+            users.map(() => [1, 1])
+        );
+    });
+
+    it("counts both when one person gets points twice at the same moment", async () => {
+        const user = await makeUser();
+        const { _id } = await makeGroup({
+            admin: user._id,
+            members: [{ user: user._id, name: "u" }],
+        });
+        const loaded = [await Group.findById(_id).orFail(), await Group.findById(_id).orFail()];
+
+        await Promise.all(loaded.map((group) => addPointsToMember(group, user._id, 1)));
+
+        expect(await saved({ _id })).toMatchObject({ points: 2, streak: 1 });
     });
 
     it("throws when member is not found in group", async () => {
@@ -316,7 +352,7 @@ describe("addPointsToMember", () => {
 
         await addPointsToMember(group, user._id.toString(), 1);
 
-        expect(group.members[0].streak).toBe(6);
+        expect((await saved(group)).streak).toBe(6);
     });
 
     it("keeps streak if points already given today", async () => {
@@ -331,7 +367,7 @@ describe("addPointsToMember", () => {
 
         await addPointsToMember(group, user._id.toString(), 1);
 
-        expect(group.members[0].streak).toBe(5);
+        expect((await saved(group)).streak).toBe(5);
     });
 
     it("resets streak to 1 if a day was missed", async () => {
@@ -352,7 +388,7 @@ describe("addPointsToMember", () => {
 
         await addPointsToMember(group, user._id.toString(), 1);
 
-        expect(group.members[0].streak).toBe(1);
+        expect((await saved(group)).streak).toBe(1);
     });
 
     it("continues streak if no questions were available", async () => {
@@ -372,6 +408,6 @@ describe("addPointsToMember", () => {
 
         await addPointsToMember(group, user._id.toString(), 1);
 
-        expect(group.members[0].streak).toBe(6);
+        expect((await saved(group)).streak).toBe(6);
     });
 });
