@@ -70,4 +70,13 @@ describe("login page", () => {
 
         expect(await screen.findByText("Sign-in failed")).toBeInTheDocument();
     });
+
+    it("says so when the Google account belongs to another HoseJ account", async () => {
+        search = "callbackUrl=/settings&error=GoogleAccountTaken";
+        session = { user: {} };
+        renderLogin();
+
+        expect(await screen.findByText("Google account already in use")).toBeInTheDocument();
+        await waitFor(() => expect(router.push).toHaveBeenLastCalledWith("/settings"));
+    });
 });

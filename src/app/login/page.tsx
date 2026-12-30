@@ -30,6 +30,14 @@ function LoginPage() {
     // NextAuth sends a failed Google sign-in back here with ?error=
     useEffect(() => {
         if (!authError) return;
+        if (authError === "GoogleAccountTaken") {
+            toast({
+                title: "Google account already in use",
+                description: "It belongs to another HoseJ account, so it was not connected.",
+                variant: "destructive",
+            });
+            return;
+        }
         toast({
             title: "Sign-in failed",
             description: "Please try again.",

@@ -27,6 +27,35 @@ export async function authorizeDevice(
 }
 
 /**
+ * Sign-in callback — runs before the session changes. Someone connecting Google
+ * must stay in their account: if the Google account already belongs to another
+ * user, signing in would silently switch them to that one.
+ */
+export async function signInCallback({
+    account,
+}: {
+    account: Account | null;
+}): Promise<boolean | string> {
+    if (account?.provider !== "google") return true;
+
+    const cookieStore = await cookies();
+    const connectToken = cookieStore.get(CONNECT_TOKEN_COOKIE)?.value;
+    if (!connectToken) return true;
+
+    await dbConnect();
+    const [connectingUser, googleOwner] = await Promise.all([
+        User.findOne({ connectToken, connectTokenExpiresAt: { $gt: new Date() } }),
+        User.findOne({ googleId: account.providerAccountId }),
+    ]);
+    if (!connectingUser || !googleOwner) return true;
+    if (String(connectingUser._id) === String(googleOwner._id)) return true;
+
+    // Otherwise a normal Google sign-in right after this would be refused too.
+    cookieStore.delete(CONNECT_TOKEN_COOKIE);
+    return "/login?callbackUrl=/settings&error=GoogleAccountTaken";
+}
+
+/**
  * JWT callback — resolves userId on sign-in, caches user fields in the token,
  * and refreshes from DB when update() is called.
  */

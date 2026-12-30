@@ -29,7 +29,7 @@ function setCookieToken(value: string | undefined) {
     cookieStore.get.mockImplementation(() => (value ? { value } : undefined));
 }
 
-import { authorizeDevice, jwtCallback, sessionCallback } from "./callbacks";
+import { authorizeDevice, jwtCallback, sessionCallback, signInCallback } from "./callbacks";
 import User from "@/db/models/User";
 import { hashDeviceId } from "@/lib/auth/deviceCredential";
 
@@ -92,6 +92,78 @@ describe("authorizeDevice", () => {
 
         const result = await authorizeDevice({ deviceId: "22222222-2222-4222-8222-222222222222" });
         expect(result).toBeNull();
+    });
+});
+
+// ---------- signInCallback ----------
+
+describe("signInCallback", () => {
+    const google = { provider: "google", providerAccountId: "g-123" } as Account;
+    const connecting = { _id: new Types.ObjectId(), username: "alice" };
+    const owner = { _id: new Types.ObjectId(), username: "old account", googleId: "g-123" };
+
+    // Answers by what is asked for, so the order of the lookups doesn't matter.
+    function usersInDb({
+        googleOwner = null as object | null,
+        connectUser = null as object | null,
+    }) {
+        (User.findOne as Mock).mockImplementation(async (query: Record<string, unknown>) =>
+            "googleId" in query ? googleOwner : connectUser
+        );
+    }
+
+    it("refuses to connect a Google account that belongs to another user", async () => {
+        setCookieToken("tok-valid");
+        usersInDb({ googleOwner: owner, connectUser: connecting });
+
+        const result = await signInCallback({ account: google });
+
+        expect(result).toBe("/login?callbackUrl=/settings&error=GoogleAccountTaken");
+    });
+
+    it("forgets the refused attempt, so the next Google sign-in works", async () => {
+        setCookieToken("tok-valid");
+        usersInDb({ googleOwner: owner, connectUser: connecting });
+
+        await signInCallback({ account: google });
+
+        expect(cookieStore.delete).toHaveBeenCalledWith("hosej_connect_token");
+    });
+
+    it("lets a user connect a Google account nobody has", async () => {
+        setCookieToken("tok-valid");
+        usersInDb({ connectUser: connecting });
+
+        expect(await signInCallback({ account: google })).toBe(true);
+        expect(cookieStore.delete).not.toHaveBeenCalled();
+    });
+
+    it("lets a user connect the Google account they already have", async () => {
+        setCookieToken("tok-valid");
+        usersInDb({ googleOwner: owner, connectUser: { ...owner } });
+
+        expect(await signInCallback({ account: google })).toBe(true);
+    });
+
+    it("lets people sign in with Google when they are not connecting", async () => {
+        usersInDb({ googleOwner: owner });
+
+        expect(await signInCallback({ account: google })).toBe(true);
+    });
+
+    it("lets people sign in with Google when the connect attempt has expired", async () => {
+        setCookieToken("tok-expired");
+        usersInDb({ googleOwner: owner });
+
+        expect(await signInCallback({ account: google })).toBe(true);
+    });
+
+    it("leaves device sign-ins alone", async () => {
+        setCookieToken("tok-valid");
+        usersInDb({ googleOwner: owner, connectUser: connecting });
+
+        const device = { provider: "credentials", providerAccountId: "x" } as Account;
+        expect(await signInCallback({ account: device })).toBe(true);
     });
 });
 
