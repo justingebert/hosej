@@ -1,7 +1,12 @@
 import GoogleProvider from "next-auth/providers/google";
 import CredentialsProvider from "next-auth/providers/credentials";
 import type { AuthOptions } from "next-auth";
-import { authorizeDevice, jwtCallback, sessionCallback } from "@/lib/auth/callbacks";
+import {
+    authorizeDevice,
+    jwtCallback,
+    sessionCallback,
+    signInCallback,
+} from "@/lib/auth/callbacks";
 import { env } from "@/env";
 
 export const authOptions: AuthOptions = {
@@ -22,6 +27,7 @@ export const authOptions: AuthOptions = {
         }),
     ],
     callbacks: {
+        signIn: signInCallback,
         jwt: jwtCallback,
         session: sessionCallback,
     },
