@@ -1,8 +1,11 @@
 import type { NextRequest } from "next/server";
 import type { ZodSchema } from "zod";
+import { ValidationError } from "@/lib/api/errorHandling";
 
 export async function parseBody<T>(req: NextRequest, schema: ZodSchema<T>): Promise<T> {
-    const raw = await req.json();
+    const raw = await req.json().catch(() => {
+        throw new ValidationError("The request isn't valid JSON");
+    });
     return schema.parse(raw);
 }
 

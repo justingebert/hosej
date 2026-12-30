@@ -36,7 +36,7 @@ export async function checkLimit(
 /** 100 req / 60s — broad middleware protection */
 export const generalLimiter = createLimiter("general", 100, 60);
 
-/** 10 req / 60s — auth & device registration */
+/** 20 req / 60s — auth & device registration */
 export const authLimiter = createLimiter("auth", 20, 60);
 
 /** 20 req / 60s — voting endpoints */

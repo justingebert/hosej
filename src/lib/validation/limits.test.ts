@@ -15,6 +15,24 @@ describe("size limits of what is stored", () => {
         expect(AddSongSchema.safeParse(song).success).toBe(true);
     });
 
+    it.each([
+        ["a cover from another website", { coverImageUrl: "https://evil.example/pixel.gif" }],
+        [
+            "an address that only starts like Spotify's",
+            { coverImageUrl: "https://i.scdn.co.evil.example/image/a" },
+        ],
+        ["a track ID that isn't one", { spotifyTrackId: "../../evil" }],
+    ])("refuses a song with %s", (_, change) => {
+        expect(AddSongSchema.safeParse({ ...song, ...change }).success).toBe(false);
+    });
+
+    it.each([{ coverImageUrl: "" }, { coverImageUrl: undefined }])(
+        "takes a song without a cover",
+        (change) => {
+            expect(AddSongSchema.safeParse({ ...song, ...change }).success).toBe(true);
+        }
+    );
+
     it.each(["spotifyTrackId", "coverImageUrl"])("refuses a song with a huge %s", (field) => {
         expect(AddSongSchema.safeParse({ ...song, [field]: "a".repeat(1000) }).success).toBe(false);
     });
