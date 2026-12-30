@@ -1,10 +1,3 @@
----
-paths:
-  - "src/app/**/*.tsx"
-  - "src/components/**"
-  - "src/app/globals.css"
----
-
 # Web pages
 
 - Pages are client components and load data with SWR and `src/lib/fetcher.ts`.

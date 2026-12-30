@@ -95,8 +95,7 @@ plans
 # Sentry Config File
 .env.sentry-build-plugin
 
-.claude/*
-!.claude/rules/
+.claude
 .agents
 skills-lock.json
 fallow.json

@@ -1,10 +1,3 @@
----
-paths:
-  - "src/**/*.test.ts"
-  - "src/**/*.test.tsx"
-  - "src/test/**"
----
-
 # Tests
 
 Vitest. Anything that touches data runs against a real MongoDB in memory, never against mocked models:
