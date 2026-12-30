@@ -4,6 +4,13 @@ Next.js app for groups of friends: daily questions, Rallies, Jukebox, Photobooth
 clients that use the same API: the web app in this repo, and the phone app in
 [hosej-mobile](https://github.com/justingebert/hosej-mobile), which most new work is for.
 
+## Read first
+
+Open the file before you change anything it covers:
+
+- [docs/web.md](docs/web.md): a page or component of the web app. Layout, moving between pages, analytics.
+- [docs/tests.md](docs/tests.md): a test. The test database, test data, fakes and what goes wrong.
+
 ## Commands
 
 ```bash
@@ -51,9 +58,6 @@ src/types/models/  their types, and what the API answers
 - Settings of the server come from `src/env.ts`, which checks them at the start. A new one goes there and into
   `.env.example`.
 - Other companies' services (push, Spotify, storage, Google) are behind `src/lib/integrations/`.
-
-Read `.claude/rules/web.md` before you change a page and `.claude/rules/tests.md` before you write a test. Claude Code
-loads them by itself.
 
 ## Things that surprise
 
