@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
+import * as Sentry from "@sentry/nextjs";
 
 import { setupTestDb, teardownTestDb, clearCollections } from "@/test/db";
 import { makeUser } from "@/test/factories";
@@ -13,7 +14,10 @@ import {
     revokeMobileSession,
 } from "./mobileSession";
 
+vi.mock("@sentry/nextjs", () => ({ captureMessage: vi.fn() }));
+
 const DEVICE_ID_A = "11111111-1111-4111-8111-111111111111";
+const DAY_MS = 86_400_000;
 
 beforeAll(setupTestDb);
 afterAll(teardownTestDb);
@@ -126,8 +130,34 @@ describe("refreshing a session", () => {
     });
 });
 
+describe("reporting a rejected session", () => {
+    beforeEach(() => vi.mocked(Sentry.captureMessage).mockClear());
+
+    it("tells Sentry why, without the whole session id", async () => {
+        const user = await makeUser();
+        const { refreshToken } = await issueMobileAuthBody(user);
+        const tokenHash = hashMobileRefreshToken(refreshToken);
+        await backdateSession(user._id, tokenHash, { expiresAt: new Date(Date.now() - 1000) });
+
+        await expect(refreshMobileAuthBody(refreshToken)).rejects.toThrow(AuthError);
+
+        expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith(
+            "Mobile session rejected (expired)",
+            { level: "warning", extra: { sessionId: tokenHash.slice(0, 8) } }
+        );
+    });
+
+    it("stays quiet when the session is fine", async () => {
+        const { refreshToken } = await issueMobileAuthBody(await makeUser());
+
+        await refreshMobileAuthBody(refreshToken);
+
+        expect(Sentry.captureMessage).not.toHaveBeenCalled();
+    });
+});
+
 describe("session expiry", () => {
-    it("rejects a session past its absolute cap", async () => {
+    it("rejects a session that has ended", async () => {
         const user = await makeUser();
         const { refreshToken, accessToken } = await issueMobileAuthBody(user);
 
@@ -139,17 +169,48 @@ describe("session expiry", () => {
         await expectAccessRejected(accessToken);
     });
 
-    // Refreshing is a pure read, so it must not extend the session either.
-    it("does not extend a session by refreshing it", async () => {
+    it("keeps a session going while the app is used", async () => {
         const user = await makeUser();
         const { refreshToken } = await issueMobileAuthBody(user);
-        const expiresAt = new Date(Date.now() + 60_000);
+        await backdateSession(user._id, hashMobileRefreshToken(refreshToken), {
+            expiresAt: new Date(Date.now() + 60_000),
+        });
 
+        await refreshMobileAuthBody(refreshToken);
+
+        const stored = await User.findById(user._id);
+        const daysLeft =
+            (stored!.mobileRefreshTokens![0].expiresAt.getTime() - Date.now()) / DAY_MS;
+        expect(daysLeft).toBeCloseTo(90, 1);
+    });
+
+    it("moves the end at most once a day", async () => {
+        const user = await makeUser();
+        const { refreshToken } = await issueMobileAuthBody(user);
+        const expiresAt = new Date(Date.now() + 89.5 * DAY_MS);
         await backdateSession(user._id, hashMobileRefreshToken(refreshToken), { expiresAt });
+
         await refreshMobileAuthBody(refreshToken);
 
         const stored = await User.findById(user._id);
         expect(stored?.mobileRefreshTokens?.[0].expiresAt).toEqual(expiresAt);
+    });
+
+    it("leaves the other devices' sessions as they are", async () => {
+        const user = await makeUser();
+        const phone = await issueMobileAuthBody(user);
+        const tablet = await issueMobileAuthBody(user);
+        const expiresAt = new Date(Date.now() + 60_000);
+        for (const { refreshToken } of [phone, tablet]) {
+            await backdateSession(user._id, hashMobileRefreshToken(refreshToken), { expiresAt });
+        }
+
+        await refreshMobileAuthBody(phone.refreshToken);
+
+        const stored = await User.findById(user._id);
+        const tabletHash = hashMobileRefreshToken(tablet.refreshToken);
+        const left = stored?.mobileRefreshTokens?.find((s) => s.tokenHash === tabletHash);
+        expect(left?.expiresAt).toEqual(expiresAt);
     });
 });
 

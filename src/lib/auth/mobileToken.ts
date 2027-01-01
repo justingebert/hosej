@@ -11,7 +11,7 @@ import { env } from "@/env";
  */
 export const MOBILE_TOKEN_SALT = "hosej-mobile-session";
 export const MOBILE_ACCESS_TOKEN_MAX_AGE = 60 * 15; // 15 minutes
-export const MOBILE_REFRESH_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 90; // 90 days
+export const MOBILE_REFRESH_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 90; // 90 days without using the app
 
 /** Minimal shape needed to build claims — satisfied by a User document or a lean object. */
 type UserLike = {
