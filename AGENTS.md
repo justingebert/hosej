@@ -63,6 +63,8 @@ src/types/models/  their types, and what the API answers
 
 - `vercel.json` starts two jobs: `/api/cron` once a day at 4:00 UTC, and `/api/cron/photobooths` every 15 minutes from
   10:00 to 21:45 in Berlin.
+- The daily job does questions, Jukebox and Rallies once per group and day (`lastDailyRun` in the group). A second run on
+  the same day does nothing. To repeat it locally, remove that field.
 - Push goes two ways, and something new has to call both: `notify()` in `expoPush.ts` reaches the phone app,
   `sendNotification()` the web app.
 - Photos go from the client straight to S3 with a signed form. The database only has the key, and the API answers with

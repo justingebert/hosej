@@ -72,6 +72,8 @@ export interface IGroup {
     features: IGroupFeatures;
     /** Secret, and only there when asked for with `select`. `null`: none picked yet. */
     nextPhotoboothAt?: Date | null;
+    /** When each part of the daily job last ran. Only there when asked for with `select`. */
+    lastDailyRun?: { questions?: Date; jukebox?: Date; rallies?: Date };
     createdAt: Date;
 }
 
