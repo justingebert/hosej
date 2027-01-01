@@ -173,7 +173,10 @@ export async function notify(args: NotifyArgs): Promise<void> {
                 tickets.forEach((ticket, i) => {
                     if (ticket.status === "error") {
                         const token = tokenByIndex[offset + i];
-                        console.error(`Expo push error for ${token}:`, ticket.message);
+                        // Logs go to Sentry, and Expo's message has the token in it too.
+                        const shortToken = `…${token.slice(-6)}`;
+                        const message = ticket.message.replaceAll(token, shortToken);
+                        console.error(`Expo push error for ${shortToken}:`, message);
                         if (ticket.details?.error === "DeviceNotRegistered") {
                             deadTokens.push(token);
                         }
