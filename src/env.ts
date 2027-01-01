@@ -52,9 +52,10 @@ export const env = {
     AWS_REGION: requireEnv("AWS_REGION"),
     AWS_BUCKET_NAME: requireEnv("AWS_BUCKET_NAME"),
 
-    // Spotify
-    SPOTIFY_CLIENT_ID: requireEnv("SPOTIFY_CLIENT_ID"),
-    SPOTIFY_CLIENT_SECRET: requireEnv("SPOTIFY_CLIENT_SECRET"),
+    // Apple Music (songs for the Jukebox)
+    APPLE_MUSIC_KEY_ID: productionEnv("APPLE_MUSIC_KEY_ID"),
+    APPLE_MUSIC_TEAM_ID: productionEnv("APPLE_MUSIC_TEAM_ID"),
+    APPLE_MUSIC_PRIVATE_KEY: productionEnv("APPLE_MUSIC_PRIVATE_KEY"),
 
     // Cron
     CRON_SECRET: requireEnv("CRON_SECRET"),

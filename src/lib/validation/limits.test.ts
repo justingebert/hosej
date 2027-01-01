@@ -4,37 +4,27 @@ import { AddSongSchema } from "./jukebox";
 import { PushTokenSchema, RegisterPushTokenSchema } from "./users";
 
 describe("size limits of what is stored", () => {
-    const song = {
-        spotifyTrackId: "4uLU6hMCjMI75M1A2tKUQC",
-        title: "Song",
-        artist: "Artist",
-        coverImageUrl: `https://i.scdn.co/image/${"a".repeat(40)}`,
-    };
-
-    it("takes a song as Spotify describes it", () => {
-        expect(AddSongSchema.safeParse(song).success).toBe(true);
+    it("takes a song by Apple's ID, and nothing else about it", () => {
+        expect(AddSongSchema.parse({ appleMusicId: "1440806053" })).toBe("1440806053");
+        // Old versions of the phone app
+        expect(
+            AddSongSchema.parse({
+                spotifyTrackId: "1440806053",
+                title: "Song",
+                artist: "Artist",
+                coverImageUrl: "https://evil.example/pixel.gif",
+            })
+        ).toBe("1440806053");
     });
 
     it.each([
-        ["a cover from another website", { coverImageUrl: "https://evil.example/pixel.gif" }],
-        [
-            "an address that only starts like Spotify's",
-            { coverImageUrl: "https://i.scdn.co.evil.example/image/a" },
-        ],
-        ["a track ID that isn't one", { spotifyTrackId: "../../evil" }],
-    ])("refuses a song with %s", (_, change) => {
-        expect(AddSongSchema.safeParse({ ...song, ...change }).success).toBe(false);
-    });
-
-    it.each([{ coverImageUrl: "" }, { coverImageUrl: undefined }])(
-        "takes a song without a cover",
-        (change) => {
-            expect(AddSongSchema.safeParse({ ...song, ...change }).success).toBe(true);
-        }
-    );
-
-    it.each(["spotifyTrackId", "coverImageUrl"])("refuses a song with a huge %s", (field) => {
-        expect(AddSongSchema.safeParse({ ...song, [field]: "a".repeat(1000) }).success).toBe(false);
+        ["no ID", {}],
+        ["an ID from Spotify", { spotifyTrackId: "4uLU6hMCjMI75M1A2tKUQC" }],
+        ["an ID that isn't one", { appleMusicId: "../../evil" }],
+        ["a huge ID", { appleMusicId: "1".repeat(1000) }],
+    ])("refuses a song with %s", (_, body) => {
+        const { error } = AddSongSchema.safeParse(body);
+        expect(error?.issues[0].message).toBe("Search for the song again");
     });
 
     it("limits push tokens", () => {

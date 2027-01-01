@@ -57,7 +57,7 @@ src/types/models/  their types, and what the API answers
 - `src/proxy.ts` blocks everything without a sign-in. A new public path has to be added there.
 - Settings of the server come from `src/env.ts`, which checks them at the start. A new one goes there and into
   `.env.example`.
-- Other companies' services (push, Spotify, storage, Google) are behind `src/lib/integrations/`.
+- Other companies' services (push, Apple Music, storage, Google) are behind `src/lib/integrations/`.
 
 ## Things that surprise
 

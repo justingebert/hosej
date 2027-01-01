@@ -6,6 +6,7 @@ import type { createSong, IJukebox, IRating, ISong } from "@/types/models/jukebo
 import type { IUser } from "@/types/models/user";
 import type { IGroup } from "@/types/models/group";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/api/errorHandling";
+import { getSong } from "@/lib/integrations/appleMusic";
 import { sendNotification } from "@/lib/integrations/push";
 import { notify } from "@/lib/integrations/expoPush";
 import { NotificationEvent } from "@/lib/notifications/templates";
@@ -132,34 +133,17 @@ export async function addSong(
     jukeboxId: string,
     groupId: string,
     userId: string,
-    songData: {
-        spotifyTrackId: string;
-        title: string;
-        artist: string;
-        album?: string;
-        coverImageUrl?: string;
-    }
+    appleMusicId: string
 ) {
-    const { spotifyTrackId, title, artist, album, coverImageUrl } = songData;
-
-    if (!spotifyTrackId || !title || !artist) {
-        throw new ValidationError("spotifyTrackId, title, and artist are required");
-    }
-
     const jukebox = await Jukebox.findOne({ _id: jukeboxId, groupId, active: true });
     if (!jukebox) {
         throw new NotFoundError("Jukebox not found");
     }
 
-    const newSong: createSong = {
-        spotifyTrackId,
-        title,
-        artist,
-        album: album ?? "",
-        coverImageUrl: coverImageUrl ?? "",
-        submittedBy: userId,
-        ratings: [],
-    };
+    const song = await getSong(appleMusicId);
+    if (!song) throw new ValidationError("This song isn’t available any more");
+
+    const newSong: createSong = { ...song, submittedBy: userId, ratings: [] };
 
     const updated = await Jukebox.findOneAndUpdate(
         { _id: jukeboxId, "songs.submittedBy": { $ne: userId } },
@@ -174,7 +158,7 @@ export async function addSong(
         type: ActivityType.JukeboxSongAdded,
         feature: ActivityFeature.Jukebox,
         entityId: jukeboxId,
-        meta: { title, artist },
+        meta: { title: song.title, artist: song.artist },
     }).catch((err) => console.error("Activity log failed", err));
 
     return updated;

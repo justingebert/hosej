@@ -56,6 +56,10 @@ export default withSentryConfig(
                     protocol: "https",
                     hostname: "i.scdn.co",
                 },
+                {
+                    protocol: "https",
+                    hostname: "*.mzstatic.com",
+                },
             ],
             // Local storage (docker-compose.yml) isn't in the list above.
             unoptimized: !!process.env.AWS_ENDPOINT_URL_S3,

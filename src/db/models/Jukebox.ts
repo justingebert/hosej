@@ -16,9 +16,12 @@ const RatingSchema = new mongoose.Schema<IRating>({
 });
 
 const SongSchema = new mongoose.Schema<ISong>({
+    appleMusicId: {
+        type: String,
+    },
+    // Older songs are from Spotify and have only this.
     spotifyTrackId: {
         type: String,
-        required: true,
     },
     title: {
         type: String,
@@ -32,6 +35,12 @@ const SongSchema = new mongoose.Schema<ISong>({
         type: String,
     },
     coverImageUrl: {
+        type: String,
+    },
+    previewUrl: {
+        type: String,
+    },
+    appleMusicUrl: {
         type: String,
     },
     submittedBy: {

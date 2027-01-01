@@ -27,7 +27,7 @@ export function JukeboxSearch({
     const [selectedTrack, setSelectedTrack] = useState<any | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const searchSpotify = async () => {
+    const searchSongs = async () => {
         if (!searchQuery.trim()) return;
 
         setIsLoading(true);
@@ -46,7 +46,7 @@ export function JukeboxSearch({
                 description: "Please try again later",
                 variant: "destructive",
             });
-            console.error("Error searching Spotify:", err);
+            console.error("Error searching songs:", err);
         } finally {
             setIsLoading(false);
         }
@@ -68,13 +68,7 @@ export function JukeboxSearch({
                 headers: {
                     "Content-Type": "application/json",
                 },
-                body: JSON.stringify({
-                    spotifyTrackId: selectedTrack.id,
-                    title: selectedTrack.name,
-                    artist: selectedTrack.artists.map((a: any) => a.name).join(", "),
-                    album: selectedTrack.album.name,
-                    coverImageUrl: selectedTrack.album.images[0]?.url || "",
-                }),
+                body: JSON.stringify({ appleMusicId: selectedTrack.id }),
             });
 
             if (!response.ok) {
@@ -125,12 +119,12 @@ export function JukeboxSearch({
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onKeyDown={(e) => {
                         if (e.key === "Enter") {
-                            searchSpotify();
+                            searchSongs();
                         }
                     }}
                 />
                 <Button
-                    onClick={searchSpotify}
+                    onClick={searchSongs}
                     className="absolute left-0 top-1/2 transform -translate-y-1/2 p-2"
                     disabled={isLoading}
                     variant={"ghost"}
