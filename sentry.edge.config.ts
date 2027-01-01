@@ -10,13 +10,20 @@ Sentry.init({
 
     dsn: "https://d78943b8a6fd6804ae653bda2318fe79@o4511224419057664.ingest.de.sentry.io/4511224421023824",
 
+    // Body, headers and cookies hold sign-in tokens and what people write. Sentry sends them
+    // even with `sendDefaultPii: false`.
+    integrations: [
+        Sentry.requestDataIntegration({
+            include: { data: false, headers: false, cookies: false },
+        }),
+    ],
+
     // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
     tracesSampleRate: 1,
 
     // Enable logs to be sent to Sentry
     enableLogs: true,
 
-    // Enable sending user PII (Personally Identifiable Information)
-    // https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/options/#sendDefaultPii
-    sendDefaultPii: true,
+    // No IP address or other personal data.
+    sendDefaultPii: false,
 });

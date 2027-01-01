@@ -95,7 +95,7 @@ export async function sendNotification({
             const response = await admin.messaging().sendEachForMulticast(message);
             response.responses.forEach((resp, idx) => {
                 if (!resp.success) {
-                    console.error(`Error sending to token ${tokens[idx]}:`, resp.error);
+                    console.error(`Error sending to token …${tokens[idx].slice(-6)}:`, resp.error);
                 }
             });
             totalSuccess += response.successCount;
