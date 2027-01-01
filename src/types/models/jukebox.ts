@@ -9,11 +9,15 @@ export interface IRating {
 
 export interface ISong {
     _id: Types.ObjectId;
-    spotifyTrackId: string;
+    appleMusicId?: string;
+    /** Only older songs, from Spotify. */
+    spotifyTrackId?: string;
     title: string;
     artist: string;
     album: string;
     coverImageUrl: string;
+    previewUrl?: string;
+    appleMusicUrl?: string;
     submittedBy: Types.ObjectId | string;
     ratings: IRating[];
 }

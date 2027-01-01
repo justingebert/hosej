@@ -1,5 +1,5 @@
 import { isUserInGroup } from "@/lib/services/group";
-import { searchSpotifyTracks } from "@/lib/integrations/spotify";
+import { searchSongs } from "@/lib/integrations/appleMusic";
 import { ValidationError } from "@/lib/api/errorHandling";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
@@ -26,7 +26,19 @@ export const GET = withAuthAndErrors(
 
         await isUserInGroup(userId, groupId);
         // By character, so that no emoji is cut in half.
-        const data = await searchSpotifyTracks([...query].slice(0, 200).join(""));
-        return NextResponse.json(data);
+        const songs = await searchSongs([...query].slice(0, 200).join(""));
+
+        // The form Spotify answers in, which old versions of the phone app read.
+        const items = songs.map((song) => ({
+            id: song.appleMusicId,
+            name: song.title,
+            artists: [{ name: song.artist }],
+            album: {
+                name: song.album,
+                images: song.coverImageUrl ? [{ url: song.coverImageUrl }] : [],
+            },
+            previewUrl: song.previewUrl,
+        }));
+        return NextResponse.json({ tracks: { items } });
     }
 );

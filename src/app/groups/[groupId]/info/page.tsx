@@ -22,7 +22,7 @@ const features = [
         icon: Radio,
         title: "Jukebox",
         description:
-            "Share music with your group. Search for songs on Spotify, submit your pick, and rate what others shared. Discover new music together.",
+            "Share music with your group. Search for songs, submit your pick, and rate what others shared. Discover new music together.",
     },
     {
         icon: Trophy,

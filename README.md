@@ -7,7 +7,7 @@ Social hub mobile-first PWA to organize groups, answer daily questions, run phot
 - **Groups** — invite friends
 - **Daily Questions** — one to three questions a day, create, vote, rate, see results, 
 - **Photo Rallies** — task-based photo contests with a submission → voting → results lifecycle
-- **Jukebox** — submit songs (with Spotify search) and rate each other's picks
+- **Jukebox** — submit songs (with Apple Music search) and rate each other's picks
 - **Chats** — per-feature chat threads attached to questions, rallies, and jukeboxes
 - **Dashboard** — activity feed showing what's new since your last visit
 - **Leaderboard & Stats** — per-group points, participation stats, history
@@ -51,9 +51,9 @@ HoseJ is a Next.js 16 App Router application. The UI is built with client compon
 npm install
 
 cp .env.example .env.local
-# Fill in the empty values. Any text works for NEXTAUTH_SECRET, CRON_SECRET, AUTH_GOOGLE_*
-# and SPOTIFY_* (Google sign-in and song search then don't work), and {} for
-# FIREBASE_SERVICE_ACCOUNT.
+# Fill in the empty values. Any text works for NEXTAUTH_SECRET, CRON_SECRET and AUTH_GOOGLE_*
+# (Google sign-in then doesn't work), and {} for FIREBASE_SERVICE_ACCOUNT. Without
+# APPLE_MUSIC_* the song search doesn't work.
 
 # Start MongoDB and the photo storage (needs Docker)
 docker compose up -d

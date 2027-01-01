@@ -12,8 +12,9 @@ export async function setup() {
     process.env.FIREBASE_SERVICE_ACCOUNT ??= JSON.stringify({ project_id: "test" });
     process.env.AWS_REGION ??= "eu-central-1";
     process.env.AWS_BUCKET_NAME ??= "test-bucket";
-    process.env.SPOTIFY_CLIENT_ID ??= "test-spotify-id";
-    process.env.SPOTIFY_CLIENT_SECRET ??= "test-spotify-secret";
+    process.env.APPLE_MUSIC_KEY_ID ??= "test-key";
+    process.env.APPLE_MUSIC_TEAM_ID ??= "test-team";
+    process.env.APPLE_MUSIC_PRIVATE_KEY ??= "test-private-key";
     process.env.CRON_SECRET ??= "test-cron-secret";
 }
 

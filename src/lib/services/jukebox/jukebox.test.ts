@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from "vites
 import { Types } from "mongoose";
 
 vi.mock("@/lib/integrations/push", () => import("@/test/fakes/push"));
+const getSong = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/integrations/appleMusic", () => ({ getSong }));
 
 import { setupTestDb, teardownTestDb, clearCollections } from "@/test/db";
 import { makeUser, makeGroup, makeJukebox } from "@/test/factories";
@@ -26,7 +28,21 @@ beforeEach(async () => {
     vi.clearAllMocks();
 });
 
+const appleSong = {
+    appleMusicId: "1440806053",
+    title: "Test Song",
+    artist: "Test Artist",
+    album: "Test Album",
+    coverImageUrl: "https://is1-ssl.mzstatic.com/a/600x600bb.jpg",
+    previewUrl: "https://audio-ssl.itunes.apple.com/a.m4a",
+    appleMusicUrl: "https://music.apple.com/de/album/a/1?i=1440806053",
+};
+
 describe("addSong", () => {
+    beforeEach(() => {
+        getSong.mockResolvedValue(appleSong);
+    });
+
     it("adds a song to an active jukebox", async () => {
         const user = await makeUser();
         const group = await makeGroup({
@@ -39,17 +55,12 @@ describe("addSong", () => {
             jukebox._id.toString(),
             group._id.toString(),
             user._id.toString(),
-            {
-                spotifyTrackId: "track-1",
-                title: "Test Song",
-                artist: "Test Artist",
-                album: "Test Album",
-                coverImageUrl: "https://example.com/cover.jpg",
-            }
+            "1440806053"
         );
 
         expect(result.songs).toHaveLength(1);
-        expect(result.songs[0].spotifyTrackId).toBe("track-1");
+        expect(getSong).toHaveBeenCalledWith("1440806053");
+        expect(result.songs[0]).toMatchObject(appleSong);
         expect(result.songs[0].submittedBy.toString()).toBe(user._id.toString());
 
         const reloaded = await Jukebox.findById(jukebox._id);
@@ -60,31 +71,25 @@ describe("addSong", () => {
         const user = await makeUser();
         const groupId = new Types.ObjectId();
         const jukebox = await makeJukebox({ groupId, active: true });
-        const add = (title: string) =>
-            addSong(jukebox._id.toString(), groupId.toString(), user._id.toString(), {
-                spotifyTrackId: title,
-                title,
-                artist: "Artist",
-            });
+        const add = () =>
+            addSong(jukebox._id.toString(), groupId.toString(), user._id.toString(), "1440806053");
 
-        const results = await Promise.allSettled([add("a"), add("b"), add("c")]);
+        const results = await Promise.allSettled([add(), add(), add()]);
 
         expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
         expect((await Jukebox.findById(jukebox._id).orFail()).songs).toHaveLength(1);
     });
 
-    it("throws ValidationError when required fields are missing", async () => {
+    it("refuses a song that Apple doesn't have", async () => {
+        getSong.mockResolvedValue(null);
         const user = await makeUser();
         const group = await makeGroup({ admin: user._id });
         const jukebox = await makeJukebox({ groupId: group._id, active: true });
 
         await expect(
-            addSong(jukebox._id.toString(), group._id.toString(), user._id.toString(), {
-                spotifyTrackId: "",
-                title: "Test",
-                artist: "Artist",
-            })
+            addSong(jukebox._id.toString(), group._id.toString(), user._id.toString(), "1")
         ).rejects.toThrow(ValidationError);
+        expect((await Jukebox.findById(jukebox._id).orFail()).songs).toHaveLength(0);
     });
 
     it("throws NotFoundError when jukebox not found", async () => {
@@ -92,11 +97,12 @@ describe("addSong", () => {
         const group = await makeGroup({ admin: user._id });
 
         await expect(
-            addSong(new Types.ObjectId().toString(), group._id.toString(), user._id.toString(), {
-                spotifyTrackId: "track-1",
-                title: "Test Song",
-                artist: "Test Artist",
-            })
+            addSong(
+                new Types.ObjectId().toString(),
+                group._id.toString(),
+                user._id.toString(),
+                "1440806053"
+            )
         ).rejects.toThrow(NotFoundError);
     });
 
@@ -106,11 +112,7 @@ describe("addSong", () => {
         const jukebox = await makeJukebox({ groupId: group._id, active: false });
 
         await expect(
-            addSong(jukebox._id.toString(), group._id.toString(), user._id.toString(), {
-                spotifyTrackId: "track-1",
-                title: "Test Song",
-                artist: "Test Artist",
-            })
+            addSong(jukebox._id.toString(), group._id.toString(), user._id.toString(), "1440806053")
         ).rejects.toThrow(NotFoundError);
     });
 
@@ -132,11 +134,7 @@ describe("addSong", () => {
         });
 
         await expect(
-            addSong(jukebox._id.toString(), group._id.toString(), user._id.toString(), {
-                spotifyTrackId: "track-2",
-                title: "Another Song",
-                artist: "Artist",
-            })
+            addSong(jukebox._id.toString(), group._id.toString(), user._id.toString(), "1440806053")
         ).rejects.toThrow(ConflictError);
     });
 });

@@ -17,6 +17,16 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/u
 import { Slider } from "@/components/ui/slider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
+const searchText = (song: IProcessedSong) => encodeURIComponent(`${song.title} ${song.artist}`);
+
+const appleMusicLink = (song: IProcessedSong) =>
+    song.appleMusicUrl ?? `https://music.apple.com/de/search?term=${searchText(song)}`;
+
+const spotifyLink = (song: IProcessedSong) =>
+    song.spotifyTrackId
+        ? `https://open.spotify.com/track/${song.spotifyTrackId}`
+        : `https://open.spotify.com/search/${searchText(song)}`;
+
 export function JukeboxSubmissions({
     jukebox,
     user,
@@ -181,9 +191,7 @@ export function JukeboxSubmissions({
                                                 </div>
                                                 <div className="flex flex-row space-x-2">
                                                     <Link
-                                                        href={`https://music.apple.com/de/search?term=${encodeURIComponent(
-                                                            song.title + " " + song.artist
-                                                        )}`}
+                                                        href={appleMusicLink(song)}
                                                         target="_blank"
                                                         rel="noopener noreferrer"
                                                         className="flex items-center gap-1 text-black"
@@ -192,7 +200,7 @@ export function JukeboxSubmissions({
                                                         <SiApplemusic size={32} color="#FF4E6B" />
                                                     </Link>
                                                     <Link
-                                                        href={`https://open.spotify.com/track/${song.spotifyTrackId}`}
+                                                        href={spotifyLink(song)}
                                                         target="_blank"
                                                         rel="noopener noreferrer"
                                                         className="flex items-center gap-1 text-green-500"
@@ -299,9 +307,7 @@ export function JukeboxSubmissions({
                             </div>
                             <div className="flex flex-row justify-center gap-8 my-4">
                                 <Link
-                                    href={`https://music.apple.com/de/search?term=${encodeURIComponent(
-                                        selectedSong.title + " " + selectedSong.artist
-                                    )}`}
+                                    href={appleMusicLink(selectedSong)}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="flex items-center gap-1 text-black"
@@ -310,7 +316,7 @@ export function JukeboxSubmissions({
                                     <SiApplemusic size={32} color="#FF4E6B" />
                                 </Link>
                                 <Link
-                                    href={`https://open.spotify.com/track/${selectedSong.spotifyTrackId}`}
+                                    href={spotifyLink(selectedSong)}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="flex items-center gap-1 text-green-500"

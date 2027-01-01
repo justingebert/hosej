@@ -101,8 +101,13 @@ export default function PrivacyPage() {
                             (650 Industries, Inc.). Apple or Google deliver the notifications.
                         </li>
                         <li>
-                            <strong>Spotify</strong> — song search and covers for the Jukebox
-                            (Spotify AB). The phone app loads the covers directly from Spotify.
+                            <strong>Apple Music</strong> — song search, covers and song previews for
+                            the Jukebox (Apple Inc.). The phone app loads the covers and previews
+                            directly from Apple.
+                        </li>
+                        <li>
+                            <strong>Spotify</strong> — covers of older songs in the Jukebox (Spotify
+                            AB). The phone app loads them directly from Spotify.
                         </li>
                         <li>
                             <strong>Amazon S3</strong> — photo and media storage (Amazon Web

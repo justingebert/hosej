@@ -1,7 +1,7 @@
 {
     "name": "HoseJ",
     "short_name": "HoseJ",
-    "description": "Mobile-first social hub for friend groups. Daily questions, photo rallies, Spotify jukebox, chats and leaderboards.",
+    "description": "Mobile-first social hub for friend groups. Daily questions, photo rallies, a music jukebox, chats and leaderboards.",
     "icons": [
         {
             "src": "/AppIcons/new/web/icon-192.png",
