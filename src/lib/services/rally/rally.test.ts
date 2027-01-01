@@ -29,6 +29,7 @@ import { RallyStatus } from "@/types/models/rally";
 import ActivityEvent from "@/db/models/ActivityEvent";
 import { ActivityFeature, ActivityType } from "@/types/models/activityEvent";
 import { NotificationEvent } from "@/lib/notifications/templates";
+import { SUBMITTED_RALLY_POINTS } from "@/lib/utils/POINT_CONFIG";
 
 beforeAll(setupTestDb);
 afterAll(teardownTestDb);
@@ -654,6 +655,27 @@ describe("addSubmission", () => {
 
         const reloadedGroup = await Group.findById(group._id);
         expect(reloadedGroup?.members[0].points).toBeGreaterThan(0);
+    });
+
+    it("takes one photo when a person sends two at the same moment", async () => {
+        const user = await makeUser();
+        const group = await makeGroup({ admin: user._id });
+        const rally = await makeRally({ groupId: group._id, status: RallyStatus.Submission });
+        const send = (photo: string) =>
+            addSubmission(
+                user._id.toString(),
+                group._id.toString(),
+                rally._id.toString(),
+                `${group._id}/rally/${rally._id}/${photo}`
+            );
+
+        const results = await Promise.allSettled([send("a"), send("b")]);
+
+        expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+        expect((await Rally.findById(rally._id).orFail()).submissions).toHaveLength(1);
+        expect((await Group.findById(group._id).orFail()).members[0].points).toBe(
+            SUBMITTED_RALLY_POINTS
+        );
     });
 
     it("throws ValidationError when imageKey is missing", async () => {

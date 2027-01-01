@@ -24,6 +24,7 @@ import Question from "@/db/models/Question";
 import User from "@/db/models/User";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/api/errorHandling";
 import { hashDeviceId } from "@/lib/auth/deviceCredential";
+import { addPointsToMember } from "@/lib/services/group";
 
 const DEVICE_ID_A = "11111111-1111-4111-8111-111111111111";
 const DEVICE_ID_B = "22222222-2222-4222-8222-222222222222";
@@ -226,6 +227,24 @@ describe("deleteUser", () => {
 
         const memberAfter = await User.findById(member._id);
         expect(memberAfter?.groups.map((g) => g.toString())).toContain(group._id.toString());
+    });
+
+    it("keeps the points others get at the same moment", async () => {
+        const [leaving, other] = [await makeUser(), await makeUser()];
+        const group = await makeGroup({
+            admin: other._id,
+            members: [leaving, other].map(({ _id }) => ({ user: _id, name: "u" })),
+        });
+
+        await Promise.all([
+            deleteUser(leaving._id.toString()),
+            ...Array.from({ length: 10 }, () => addPointsToMember(group, other._id, 1)),
+        ]);
+
+        const { members } = await Group.findById(group._id).orFail();
+        expect(members.map(({ user, points }) => [user.toString(), points])).toEqual([
+            [other._id.toString(), 10],
+        ]);
     });
 
     it("transfers admin to the earliest joined remaining member", async () => {

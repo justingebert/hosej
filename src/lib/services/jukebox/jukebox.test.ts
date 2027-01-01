@@ -56,6 +56,23 @@ describe("addSong", () => {
         expect(reloaded?.songs).toHaveLength(1);
     });
 
+    it("takes one song when a person adds two at the same moment", async () => {
+        const user = await makeUser();
+        const groupId = new Types.ObjectId();
+        const jukebox = await makeJukebox({ groupId, active: true });
+        const add = (title: string) =>
+            addSong(jukebox._id.toString(), groupId.toString(), user._id.toString(), {
+                spotifyTrackId: title,
+                title,
+                artist: "Artist",
+            });
+
+        const results = await Promise.allSettled([add("a"), add("b"), add("c")]);
+
+        expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+        expect((await Jukebox.findById(jukebox._id).orFail()).songs).toHaveLength(1);
+    });
+
     it("throws ValidationError when required fields are missing", async () => {
         const user = await makeUser();
         const group = await makeGroup({ admin: user._id });
@@ -147,6 +164,26 @@ describe("rateSong", () => {
         });
         return { group, jukebox, songId: jukebox.songs[0]._id as Types.ObjectId };
     }
+
+    it("counts everyone's rating when several rate a song at the same moment", async () => {
+        const raters = [await makeUser(), await makeUser(), await makeUser()];
+        const { group, jukebox, songId } = await setupJukeboxWithSong((await makeUser())._id);
+
+        await Promise.all(
+            raters.map(({ _id }) =>
+                rateSong(
+                    jukebox._id.toString(),
+                    group._id.toString(),
+                    songId.toString(),
+                    _id.toString(),
+                    50
+                )
+            )
+        );
+
+        const { songs } = await Jukebox.findById(jukebox._id).orFail();
+        expect(songs[0].ratings).toHaveLength(3);
+    });
 
     it("adds a rating to a song", async () => {
         const submitter = await makeUser();

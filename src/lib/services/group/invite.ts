@@ -1,6 +1,6 @@
 import Group from "@/db/models/Group";
-import type { GroupDocument, IGroupMember } from "@/types/models/group";
-import { NotFoundError } from "@/lib/api/errorHandling";
+import type { GroupDocument } from "@/types/models/group";
+import { ConflictError, NotFoundError } from "@/lib/api/errorHandling";
 import { generateInviteCode } from "./inviteCode";
 import { joinGroup } from "./member";
 
@@ -55,9 +55,10 @@ export async function joinGroupByCode(userId: string, code: string): Promise<Gro
     const group = await Group.findOne({ inviteCode: code });
     if (!group) throw new NotFoundError("Invite not found");
 
-    const isMember = group.members.some((m: IGroupMember) => m.user.toString() === userId);
-    if (isMember) return group;
-
-    const { group: joined } = await joinGroup(userId, group._id.toString());
-    return joined;
+    try {
+        return (await joinGroup(userId, group._id.toString())).group;
+    } catch (error) {
+        if (error instanceof ConflictError) return group;
+        throw error;
+    }
 }

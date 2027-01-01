@@ -4,7 +4,6 @@ import Group from "@/db/models/Group";
 import User from "@/db/models/User";
 import type { UserDocument, UserDTO } from "@/types/models/user";
 import type { UpdateUserData } from "@/types/models/user";
-import type { IGroupMember } from "@/types/models/group";
 import { AuthError, ConflictError, NotFoundError, ValidationError } from "@/lib/api/errorHandling";
 import { generateSignedUrl } from "@/lib/integrations/storage";
 import { buildMobileAuthBody } from "@/lib/auth/mobileToken";
@@ -16,6 +15,7 @@ import {
 } from "@/lib/services/user/mobileSession";
 import { hashDeviceId, isValidDeviceId, normalizeDeviceId } from "@/lib/auth/deviceCredential";
 import { deleteGroupContent } from "@/lib/services/group/content";
+import { takeOutMember } from "@/lib/services/group/member";
 import { deleteAllPushTokensForUser } from "@/lib/services/pushToken";
 import { assertImageKeyInFolder } from "@/lib/utils/imageKey";
 
@@ -282,25 +282,12 @@ export async function deleteUser(userId: string): Promise<void> {
     const deletedGroupIds = [];
 
     for (const group of groups) {
-        const remainingMembers = group.members.filter(
-            (member: IGroupMember) => member.user.toString() !== userId
-        );
-
-        if (remainingMembers.length === 0) {
+        const remaining = await takeOutMember(group._id, user._id);
+        if (remaining?.members.length === 0) {
             deletedGroupIds.push(group._id);
             await Group.findByIdAndDelete(group._id);
             await deleteGroupContent(group._id);
-            continue;
         }
-
-        group.members = remainingMembers;
-        if (group.admin.equals(user._id)) {
-            const [newAdmin] = [...remainingMembers].sort(
-                (a, b) => a.joinedAt.getTime() - b.joinedAt.getTime()
-            );
-            group.admin = newAdmin.user;
-        }
-        await group.save();
     }
 
     if (deletedGroupIds.length > 0) {

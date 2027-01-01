@@ -71,6 +71,19 @@ describe("joinGroup", () => {
         expect(result.username).toBe(newbie.username);
     });
 
+    it("adds a person once when they join several times at the same moment", async () => {
+        const newbie = await makeUser();
+        const group = await makeGroup();
+        const join = () => joinGroup(newbie._id.toString(), group._id.toString());
+
+        const results = await Promise.allSettled([join(), join(), join()]);
+
+        expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+        const { members } = await Group.findById(group._id).orFail();
+        expect(members.filter(({ user }) => user.equals(newbie._id))).toHaveLength(1);
+        expect((await User.findById(newbie._id).orFail()).groups).toHaveLength(1);
+    });
+
     it("throws ConflictError when user is already a member", async () => {
         const user = await makeUser();
         const group = await makeGroup({
@@ -133,6 +146,40 @@ describe("removeMember", () => {
         );
     });
 
+    it("keeps the points others get at the same moment", async () => {
+        const [admin, leaving, other] = [await makeUser(), await makeUser(), await makeUser()];
+        const group = await makeGroup({
+            admin: admin._id,
+            members: [admin, leaving, other].map(({ _id }) => ({ user: _id, name: "u" })),
+        });
+
+        await Promise.all([
+            removeMember(leaving._id.toString(), group._id.toString(), leaving._id.toString()),
+            ...Array.from({ length: 10 }, () => addPointsToMember(group, other._id, 1)),
+        ]);
+
+        const { members } = await Group.findById(group._id).orFail();
+        expect(members.map(({ user, points }) => [user.toString(), points])).toEqual([
+            [admin._id.toString(), 0],
+            [other._id.toString(), 10],
+        ]);
+    });
+
+    it("takes both groups off the list of someone who leaves two at the same moment", async () => {
+        const [admin, leaving] = [await makeUser(), await makeUser()];
+        const members = [admin, leaving].map(({ _id }) => ({ user: _id, name: "u" }));
+        const groups = [
+            await makeGroup({ admin: admin._id, members }),
+            await makeGroup({ admin: admin._id, members }),
+        ];
+        await User.updateOne({ _id: leaving._id }, { groups: groups.map(({ _id }) => _id) });
+
+        const id = leaving._id.toString();
+        await Promise.all(groups.map(({ _id }) => removeMember(id, _id.toString(), id)));
+
+        expect((await User.findById(id).orFail()).groups).toHaveLength(0);
+    });
+
     describe("admin role", () => {
         const JANUARY = new Date("2024-01-01T00:00:00.000Z");
         const FEBRUARY = new Date("2024-02-01T00:00:00.000Z");
@@ -193,6 +240,23 @@ describe("removeMember", () => {
             await removeMember(adminId, groupId, adminId);
 
             expect(await currentAdmin(groupId)).toBe(otherId);
+        });
+
+        it("goes to who is left when the admin and the next in line leave at the same moment", async () => {
+            const { groupId, adminId, memberId, otherId } = await setupGroup({
+                admin: JANUARY,
+                member: FEBRUARY,
+                other: MARCH,
+            });
+
+            await Promise.all([
+                removeMember(adminId, groupId, adminId),
+                removeMember(memberId, groupId, memberId),
+            ]);
+
+            const group = await Group.findById(groupId).orFail();
+            expect(group.members.map(({ user }) => user.toString())).toEqual([otherId]);
+            expect(group.admin.toString()).toBe(otherId);
         });
 
         it("stays with the admin when a member leaves", async () => {

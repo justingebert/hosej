@@ -151,13 +151,6 @@ export async function addSong(
         throw new NotFoundError("Jukebox not found");
     }
 
-    const alreadySubmitted = jukebox.songs.some(
-        (song: ISong) => String(song.submittedBy) === userId
-    );
-    if (alreadySubmitted) {
-        throw new ConflictError("You have already submitted a song to this jukebox");
-    }
-
     const newSong: createSong = {
         spotifyTrackId,
         title,
@@ -168,8 +161,12 @@ export async function addSong(
         ratings: [],
     };
 
-    jukebox.songs.push(newSong as ISong);
-    await jukebox.save();
+    const updated = await Jukebox.findOneAndUpdate(
+        { _id: jukeboxId, "songs.submittedBy": { $ne: userId } },
+        { $push: { songs: newSong } },
+        { new: true }
+    );
+    if (!updated) throw new ConflictError("You have already submitted a song to this jukebox");
 
     recordActivity({
         groupId,
@@ -180,7 +177,7 @@ export async function addSong(
         meta: { title, artist },
     }).catch((err) => console.error("Activity log failed", err));
 
-    return jukebox;
+    return updated;
 }
 
 export async function rateSong(
@@ -208,13 +205,15 @@ export async function rateSong(
         throw new ConflictError("You cannot rate your own song");
     }
 
-    const existingRating = song.ratings.find((r: IRating) => r.userId.toString() === userId);
-    if (existingRating) {
-        throw new ConflictError("User has already rated this song");
-    }
-
-    song.ratings.push({ userId: userId, rating } as IRating);
-    await jukebox.save();
+    const updated = await Jukebox.findOneAndUpdate(
+        {
+            _id: jukeboxId,
+            songs: { $elemMatch: { _id: songId, "ratings.userId": { $ne: userId } } },
+        },
+        { $push: { "songs.$.ratings": { userId, rating } } },
+        { new: true }
+    );
+    if (!updated) throw new ConflictError("User has already rated this song");
 
     recordActivity({
         groupId,
@@ -225,7 +224,7 @@ export async function rateSong(
         meta: { songId },
     }).catch((err) => console.error("Activity log failed", err));
 
-    return song;
+    return updated.songs.find((s: ISong) => s._id.toString() === songId)!;
 }
 
 export async function activateJukeboxes(group: IGroup) {
