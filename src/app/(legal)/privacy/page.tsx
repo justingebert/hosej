@@ -16,9 +16,7 @@ export default function PrivacyPage() {
 
                 <div>
                     <h1 className="text-2xl font-bold mb-1">Privacy Policy</h1>
-                    <p className="text-xs text-muted-foreground">
-                        Last updated: {new Date().toISOString().split("T")[0]}
-                    </p>
+                    <p className="text-xs text-muted-foreground">Last updated: 1 January 2027</p>
                 </div>
 
                 <section className="space-y-2">
@@ -36,9 +34,14 @@ export default function PrivacyPage() {
                     <ul className="list-disc pl-5 space-y-1">
                         <li>Display name or username</li>
                         <li>Profile photo (if uploaded)</li>
-                        <li>Content you create</li>
                         <li>
-                            Google account information (accountID), only if you sign in with Google
+                            Content you create: questions, answers, photos, songs, ratings, chat
+                            messages and reports
+                        </li>
+                        <li>
+                            If you sign in with Google: your Google account ID, and your Google name
+                            as your first username, which you can change. We don&apos;t store your
+                            email address or your Google picture.
                         </li>
                     </ul>
 
@@ -46,14 +49,18 @@ export default function PrivacyPage() {
                     <ul className="list-disc pl-5 space-y-1">
                         <li>Generated Device Id for passwordless authentication</li>
                         <li>
-                            Push notificaiton Tokens (APNs, FCM): stored to deliver push
+                            Push notification tokens (Expo, FCM): stored to deliver push
                             notifications you have opted into
                         </li>
                         <li>
                             Session cookies/tokens set by NextAuth to keep you logged in across page
                             loads
                         </li>
-                        <li>Basic server logs and error traces</li>
+                        <li>When you last used hosej, shown to the members of your groups</li>
+                        <li>
+                            Basic server logs and error traces, and which version of the app is in
+                            use
+                        </li>
                     </ul>
 
                     <h3 className="font-medium mt-2">What we do NOT collect</h3>
@@ -87,7 +94,15 @@ export default function PrivacyPage() {
                         </li>
                         <li>
                             <strong>Firebase Cloud Messaging</strong> — push notifications (Google
-                            LLC)
+                            LLC), in the web app
+                        </li>
+                        <li>
+                            <strong>Expo</strong> — push notifications and updates of the phone app
+                            (650 Industries, Inc.). Apple or Google deliver the notifications.
+                        </li>
+                        <li>
+                            <strong>Spotify</strong> — song search and covers for the Jukebox
+                            (Spotify AB). The phone app loads the covers directly from Spotify.
                         </li>
                         <li>
                             <strong>Amazon S3</strong> — photo and media storage (Amazon Web
@@ -97,12 +112,20 @@ export default function PrivacyPage() {
                             <strong>MongoDB Atlas</strong> — database hosting
                         </li>
                         <li>
-                            <strong>Vercel</strong> — application hosting and edge infrastructure
+                            <strong>Vercel</strong> — application hosting and edge infrastructure.
+                            Vercel Analytics and Speed Insights count page visits and loading times
+                            of the web app, without cookies.
+                        </li>
+                        <li>
+                            <strong>Upstash</strong> — limits how many requests somebody can send in
+                            a short time, by IP address or user ID
                         </li>
                         <li>
                             <strong>Sentry</strong> — error monitoring, hosted in the EU (Functional
-                            Software, Inc.). Always-on for crash reports without personal
-                            identifiers; session replay only with your consent.
+                            Software, Inc.). Always-on for error reports, without your name, IP
+                            address or what you write; session replay and your IP address only with
+                            your consent. If you report content, the report with that content goes
+                            there too.
                         </li>
                         <li>
                             <strong>PostHog</strong> — product analytics, hosted in the EU (PostHog
@@ -131,6 +154,12 @@ export default function PrivacyPage() {
                         We retain your data for as long as your account exists and the service is
                         operational. During the alpha phase, data may be deleted at any time as part
                         of resets, migrations, or maintenance — potentially without prior notice.
+                    </p>
+                    <p>
+                        You can delete your account in the settings. Your sign-in data and push
+                        tokens are deleted and you leave your groups. What you posted stays in
+                        groups that go on, with the name you had. Photo files are not deleted
+                        automatically yet: write to us if you want them removed.
                     </p>
                 </section>
 
