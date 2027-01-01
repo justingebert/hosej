@@ -15,9 +15,7 @@ export default function TermsPage() {
 
                 <div>
                     <h1 className="text-2xl font-bold mb-1">Terms of Service</h1>
-                    <p className="text-xs text-muted-foreground">
-                        Last updated: {new Date().toISOString().split("T")[0]}
-                    </p>
+                    <p className="text-xs text-muted-foreground">Last updated: 1 January 2027</p>
                 </div>
 
                 <section className="space-y-2">
@@ -59,7 +57,8 @@ export default function TermsPage() {
                         </li>
                         <li>
                             <strong>With a Google account</strong>: enables cross-device access. We
-                            store your Google Account ID, no email for profile pictures.
+                            store your Google account ID and take your Google name as your first
+                            username. We don&apos;t store your email address or your Google picture.
                         </li>
                     </ul>
                     <p>See our Privacy Policy for full details on data handling.</p>
