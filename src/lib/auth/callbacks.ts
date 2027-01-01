@@ -5,7 +5,7 @@ import dbConnect from "@/db/dbConnect";
 import User from "@/db/models/User";
 import { CONNECT_TOKEN_COOKIE } from "@/lib/auth/connectToken";
 import { isValidDeviceId } from "@/lib/auth/deviceCredential";
-import { findDeviceUser } from "@/lib/services/user/user";
+import { findDeviceUser, findOrCreateGoogleUser } from "@/lib/services/user/user";
 
 /**
  * CredentialsProvider authorize function for device-based auth.
@@ -70,6 +70,11 @@ export async function jwtCallback({
     account?: Account | null;
     trigger?: "signIn" | "signUp" | "update";
 }): Promise<JWT> {
+    // NextAuth puts these into the cookie by itself. Nothing reads them.
+    delete token.name;
+    delete token.email;
+    delete token.picture;
+
     // On sign-in: resolve userId and cache user fields in the token
     if (account?.provider === "google") {
         await dbConnect();
@@ -130,12 +135,10 @@ export async function jwtCallback({
                 token.announcementsSeen = deviceUser.announcementsSeen ?? [];
             } else {
                 // Fresh Google signup — create a new user
-                const newUser = new User({
-                    googleId: account.providerAccountId,
-                    googleConnected: true,
-                    username: user?.name || "",
-                });
-                await newUser.save();
+                const { user: newUser } = await findOrCreateGoogleUser(
+                    account.providerAccountId,
+                    user?.name ?? undefined
+                );
                 token.userId = newUser._id.toString();
                 token.username = newUser.username;
                 token.googleConnected = true;

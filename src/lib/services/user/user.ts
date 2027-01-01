@@ -167,9 +167,9 @@ export async function assertActiveUser(userId: string): Promise<void> {
 }
 
 /**
- * Find a user by Google ID, or create a fresh Google account. Used by the mobile
- * Google sign-in endpoint. (The web flow handles this inline in the jwt callback,
- * where it also runs the cookie-based device-link merge that mobile doesn't use.)
+ * Find a user by Google ID, or create a fresh Google account. Used by the app and the
+ * web. (Before this, the web's jwt callback connects Google to a device account if
+ * somebody asked for that.)
  */
 export async function findOrCreateGoogleUser(
     googleId: string,
