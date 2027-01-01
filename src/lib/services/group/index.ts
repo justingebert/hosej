@@ -17,4 +17,5 @@ export {
     getGroupStats,
     getGroupHistory,
 } from "./group";
+export { runOncePerDay } from "./dailyJob";
 export { getHistoryEntries } from "./history";

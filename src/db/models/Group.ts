@@ -66,6 +66,11 @@ const groupSchema = new mongoose.Schema<
     },
     // Left out of every normal read: it is a surprise, so it must never reach a client.
     nextPhotoboothAt: { type: Date, default: null, select: false },
+    lastDailyRun: {
+        questions: { type: Date, select: false },
+        jukebox: { type: Date, select: false },
+        rallies: { type: Date, select: false },
+    },
     createdAt: { type: Date, default: Date.now },
 });
 
