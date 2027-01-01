@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from "vites
 import { NextRequest } from "next/server";
 
 const count = vi.hoisted(() => vi.fn());
-vi.mock("@sentry/nextjs", () => ({ metrics: { count } }));
+vi.mock("@sentry/nextjs", () => ({ metrics: { count }, captureMessage: vi.fn() }));
 
 import { setupTestDb, teardownTestDb, clearCollections } from "@/test/db";
 import { makeUser } from "@/test/factories";
