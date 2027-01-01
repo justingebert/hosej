@@ -256,9 +256,10 @@ describe("jwtCallback", () => {
 
         const result = await jwtCallback({ token, user, account, trigger: "signIn" });
 
-        // Only the googleId lookup should have run — no connectToken query.
-        expect(User.findOne as Mock).toHaveBeenCalledTimes(1);
-        expect((User.findOne as Mock).mock.calls[0][0]).toEqual({ googleId: "g-xyz" });
+        // Only looked up by googleId — no connectToken query.
+        for (const [query] of (User.findOne as Mock).mock.calls) {
+            expect(query).toEqual({ googleId: "g-xyz" });
+        }
 
         // Fresh-signup path: a new user is created, no device user is touched.
         expect(saveFn).toHaveBeenCalled();

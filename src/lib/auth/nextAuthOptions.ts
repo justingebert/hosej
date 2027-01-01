@@ -14,6 +14,8 @@ export const authOptions: AuthOptions = {
         GoogleProvider({
             clientId: env.AUTH_GOOGLE_ID,
             clientSecret: env.AUTH_GOOGLE_SECRET,
+            // No email: people are found by their Google ID, and nothing else needs it.
+            authorization: { params: { scope: "openid profile" } },
             httpOptions: {
                 timeout: 10000,
             },

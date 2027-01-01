@@ -4,7 +4,7 @@ import { AuthError } from "@/lib/api/errorHandling";
 
 const client = new OAuth2Client();
 
-export type GoogleIdentity = { googleId: string; name?: string; email?: string };
+export type GoogleIdentity = { googleId: string; name?: string };
 
 /**
  * Verify a Google ID token issued to one of our OAuth clients (web + native).
@@ -18,7 +18,7 @@ export async function verifyGoogleIdToken(idToken: string): Promise<GoogleIdenti
         const ticket = await client.verifyIdToken({ idToken, audience });
         const payload = ticket.getPayload();
         if (!payload?.sub) throw new AuthError("Invalid Google token");
-        return { googleId: payload.sub, name: payload.name, email: payload.email };
+        return { googleId: payload.sub, name: payload.name };
     } catch (err) {
         if (err instanceof AuthError) throw err;
         throw new AuthError("Invalid Google token");
