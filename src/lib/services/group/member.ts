@@ -18,10 +18,7 @@ export async function getGroupMembers(userId: string, groupId: string) {
     return group.members;
 }
 
-/**
- * Join a group. Adds user to Group.members and groupId to User.groups.
- * TODO: Add transaction when replica set is available.
- */
+/** Join a group. Adds user to Group.members and groupId to User.groups. */
 export async function joinGroup(
     userId: string,
     groupId: string
@@ -29,25 +26,45 @@ export async function joinGroup(
     const user = await User.findById(userId);
     if (!user) throw new NotFoundError("User not found");
 
-    const group = await Group.findById(groupId);
-    if (!group) throw new NotFoundError("Group not found");
-
-    const isMember = group.members.some(
-        (member: IGroupMember) => member.user.toString() === userId
+    const group = await Group.findOneAndUpdate(
+        { _id: groupId, "members.user": { $ne: user._id } },
+        { $push: { members: { user: user._id, name: user.username } } },
+        { new: true }
     );
-    if (isMember) {
-        throw new ConflictError("User is already a member of this group");
+    if (!group && !(await Group.exists({ _id: groupId }))) {
+        throw new NotFoundError("Group not found");
     }
 
-    group.members.push({ user: user._id, name: user.username } as IGroupMember);
-    await group.save();
-
-    if (!user.groups.includes(groupId)) {
-        user.groups.push(groupId);
-        await user.save();
-    }
+    // For members too: a join that broke off halfway left the group out of their list.
+    await User.updateOne({ _id: user._id }, { $addToSet: { groups: groupId } });
+    if (!group) throw new ConflictError("User is already a member of this group");
 
     return { group, username: user.username };
+}
+
+/**
+ * Takes one member out and leaves the others' entries alone, so they keep the points
+ * they get at the same moment. Without its admin, the group goes to who joined first.
+ */
+export async function takeOutMember(
+    groupId: string | Types.ObjectId,
+    userId: string | Types.ObjectId
+): Promise<GroupDocument | null> {
+    const group = await Group.findOneAndUpdate(
+        { _id: groupId },
+        { $pull: { members: { user: userId } } },
+        { new: true }
+    );
+    if (!group || group.members.length === 0) return group;
+    if (group.members.some((member) => group.admin.equals(member.user))) return group;
+
+    const [first] = [...group.members].sort((a, b) => a.joinedAt.getTime() - b.joinedAt.getTime());
+    // Unless that one has left by now: then their own leaving finds the next admin.
+    await Group.updateOne(
+        { _id: groupId, admin: group.admin, "members.user": first.user },
+        { admin: first.user }
+    );
+    return Group.findById(groupId);
 }
 
 /**
@@ -56,7 +73,6 @@ export async function joinGroup(
  * - Admin kick (admin only)
  * - Admin transfer if admin leaves
  * - Group deletion if last member leaves
- * TODO: Add transaction when replica set is available.
  */
 export async function removeMember(
     userId: string,
@@ -76,29 +92,17 @@ export async function removeMember(
         throw new ForbiddenError("You are not the admin of this group");
     }
 
-    group.members = group.members.filter(
-        (m: IGroup["members"][number]) => m.user.toString() !== memberId
-    );
+    const remaining = await takeOutMember(groupId, member._id);
+    if (!remaining) throw new NotFoundError("Group not found");
+    await User.updateOne({ _id: member._id }, { $pull: { groups: groupId } });
 
-    // Admin transfer if the person being removed is the admin
-    if (group.admin.equals(member._id) && group.members.length > 0) {
-        const newAdmin = group.members.sort(
-            (a, b) => a?.joinedAt?.getTime() - b?.joinedAt?.getTime()
-        )[0];
-        group.admin = newAdmin.user;
-    }
-    await group.save();
-
-    member.groups = member.groups.filter((g) => g.toString() !== groupId);
-    await member.save();
-
-    if (group.members.length === 0) {
+    if (remaining.members.length === 0) {
         await Group.findByIdAndDelete(groupId);
         await deleteGroupContent(groupId);
         return { deleted: true };
     }
 
-    return { deleted: false, group };
+    return { deleted: false, group: remaining };
 }
 
 // ─── Points ──────────────────────────────────────────────────

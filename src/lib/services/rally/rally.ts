@@ -387,11 +387,6 @@ export async function addSubmission(
         throw new ValidationError("Submissions are not accepted in this phase");
     }
 
-    const existingSubmission = rally.submissions.find((s) => s.userId.toString() === userId);
-    if (existingSubmission) {
-        throw new ConflictError("You have already submitted to this rally");
-    }
-
     const newSubmission = {
         userId: sendUser._id,
         username: sendUser.username,
@@ -399,13 +394,12 @@ export async function addSubmission(
         time: Date.now(),
     };
 
-    const updatedRally = await Rally.findByIdAndUpdate(
-        rallyId,
+    const updatedRally = await Rally.findOneAndUpdate(
+        { _id: rallyId, "submissions.userId": { $ne: sendUser._id } },
         { $push: { submissions: newSubmission } },
         { new: true, runValidators: true }
     );
-
-    if (!updatedRally) throw new NotFoundError("Rally not found");
+    if (!updatedRally) throw new ConflictError("You have already submitted to this rally");
 
     await addPointsToMember(group, userId, SUBMITTED_RALLY_POINTS);
 

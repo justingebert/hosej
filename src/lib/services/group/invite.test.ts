@@ -4,6 +4,7 @@ import { Types } from "mongoose";
 import { setupTestDb, teardownTestDb, clearCollections } from "@/test/db";
 import { makeUser, makeGroup } from "@/test/factories";
 import Group from "@/db/models/Group";
+import User from "@/db/models/User";
 import { NotFoundError } from "@/lib/api/errorHandling";
 import { generateInviteCode } from "./inviteCode";
 import {
@@ -116,6 +117,16 @@ describe("joinGroupByCode", () => {
 
         const result = await joinGroupByCode(admin._id.toString(), group.inviteCode!);
         expect(result.members).toHaveLength(1);
+    });
+
+    it("puts the group on a member's list when it is missing there", async () => {
+        const member = await makeUser();
+        const group = await makeGroup({ admin: member._id });
+
+        await joinGroupByCode(member._id.toString(), group.inviteCode!);
+
+        const { groups } = await User.findById(member._id).orFail();
+        expect(groups.map(String)).toEqual([group._id.toString()]);
     });
 
     it("throws NotFoundError for an unknown code", async () => {
