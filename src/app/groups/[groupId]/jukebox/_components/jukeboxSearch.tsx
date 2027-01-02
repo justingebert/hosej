@@ -12,11 +12,11 @@ import Image from "next/image";
 export function JukeboxSearch({
     jukebox,
     toast,
-    onAdded,
+    setUserHasSubmitted,
 }: {
     jukebox: IJukeboxProcessed;
     toast: any;
-    onAdded: () => void;
+    setUserHasSubmitted: React.SetStateAction<any>;
 }) {
     const { play } = useAppHaptics();
     const params = useParams<{ groupId: string }>();
@@ -80,7 +80,7 @@ export function JukeboxSearch({
 
             setSelectedTrack(null);
             setSearchResults(null);
-            onAdded();
+            setUserHasSubmitted(true);
         } catch (error) {
             console.error("Error submitting song:", error);
             toast({
@@ -132,7 +132,7 @@ export function JukeboxSearch({
                     {isLoading ? <Loader /> : <Search />}
                 </Button>
             </div>
-            <div className="mt-4">
+            <div className="mt-4 pb-28">
                 {isLoading ? (
                     songSearchLoadingSkeleton()
                 ) : searchResults === null ? null : searchResults.length > 0 ? ( // Display nothing if no search has been performed yet
@@ -171,17 +171,15 @@ export function JukeboxSearch({
                     <p className="text-center text-gray-500">No results found</p>
                 )}
             </div>
-            {selectedTrack && (
-                <div className="fixed bottom-0 left-0 z-10 w-full backdrop-blur-md pb-10 pt-4 px-6">
-                    <Button
-                        onClick={handleSubmitTrack}
-                        className="w-full h-12 text-lg font-bold"
-                        disabled={isSubmitting}
-                    >
-                        {isSubmitting ? "Submitting..." : "Submit"}
-                    </Button>
-                </div>
-            )}
+            <div className="fixed bottom-0 left-0 w-full backdrop-blur-md pb-10 pt-4 px-6">
+                <Button
+                    onClick={handleSubmitTrack}
+                    className="w-full h-12 text-lg font-bold"
+                    disabled={!selectedTrack || isSubmitting}
+                >
+                    {isSubmitting ? "Submitting..." : "Submit"}
+                </Button>
+            </div>
         </>
     );
 }
