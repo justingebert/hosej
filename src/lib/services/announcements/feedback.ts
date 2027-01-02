@@ -98,7 +98,7 @@ export async function submitFeedback(
     await AnnouncementResponse.findOneAndUpdate(
         { announcementId, userId },
         { $set: { responses: validated } },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
     );
 
     await User.updateOne({ _id: userId }, { $addToSet: { announcementsSeen: announcementId } });

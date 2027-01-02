@@ -397,7 +397,7 @@ export async function addSubmission(
     const updatedRally = await Rally.findOneAndUpdate(
         { _id: rallyId, "submissions.userId": { $ne: sendUser._id } },
         { $push: { submissions: newSubmission } },
-        { new: true, runValidators: true }
+        { returnDocument: "after", runValidators: true }
     );
     if (!updatedRally) throw new ConflictError("You have already submitted to this rally");
 

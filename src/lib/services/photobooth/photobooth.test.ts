@@ -25,6 +25,7 @@ import {
     getPhotobooth,
     startDuePhotobooths,
 } from "./photobooth";
+import { EntityModel } from "@/types/models/chat";
 
 const NOW = new Date("2026-12-29T13:20:00Z");
 const hoursLater = (hours: number) => new Date(NOW.getTime() + hours * 60 * 60 * 1000);
@@ -87,9 +88,9 @@ describe("startDuePhotobooths", () => {
         const photobooth = (await Photobooth.findOne({ groupId }))!;
         expect(photobooth.startedAt).toEqual(NOW);
         expect(photobooth.closesAt).toEqual(hoursLater(24));
-        expect(await Chat.countDocuments({ _id: photobooth.chat, entityModel: "Photobooth" })).toBe(
-            1
-        );
+        expect(
+            await Chat.countDocuments({ _id: photobooth.chat, entityModel: EntityModel.Photobooth })
+        ).toBe(1);
         expect(notify).toHaveBeenCalledTimes(1);
         expect(notify).toHaveBeenCalledWith(
             expect.objectContaining({

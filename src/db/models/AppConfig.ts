@@ -20,9 +20,8 @@ const appConfigSchema = new Schema<IAppConfig>({
     },
 });
 
-appConfigSchema.pre("save", function (next) {
+appConfigSchema.pre("save", function () {
     this.updatedAt = new Date();
-    next();
 });
 
 const AppConfig =

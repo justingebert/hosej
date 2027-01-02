@@ -309,7 +309,7 @@ export async function updatePackStatus(packId: string, status: PackStatus): Prom
     const updated = await Pack.findOneAndUpdate(
         { packId },
         { $set: { status } },
-        { new: true }
+        { returnDocument: "after" }
     ).lean();
 
     if (!updated) {
@@ -334,7 +334,11 @@ export async function updatePack(
         set.tags = Array.from(new Set(updates.tags.map((t) => t.trim()).filter(Boolean)));
     }
 
-    const updated = await Pack.findOneAndUpdate({ packId }, { $set: set }, { new: true }).lean();
+    const updated = await Pack.findOneAndUpdate(
+        { packId },
+        { $set: set },
+        { returnDocument: "after" }
+    ).lean();
 
     if (!updated) {
         throw new NotFoundError(`Pack "${packId}" not found`);
