@@ -106,6 +106,13 @@ const STARTER_RALLY_TASK_BY_LANGUAGE: Record<GroupLanguage, string> = {
     en: "The funniest photo on your phone, no explanation",
 };
 
+//TODO move to config
+/** Also in the "Mixtape" packs, which leave it out for a group that had it. */
+export const STARTER_JUKEBOX_THEME_BY_LANGUAGE: Record<GroupLanguage, string> = {
+    de: "Bester Song aus deiner Kindheit",
+    en: "Best song from your childhood",
+};
+
 export async function createGroup(
     userId: string,
     name: string,
@@ -139,9 +146,7 @@ export async function createGroup(
     });
     await startNextRally(newGroup, userId);
 
-    //TODO move to config
-    const initialJukeboxTitle = "Jukebox";
-    await createGroupJukebox(newGroup._id, initialJukeboxTitle);
+    await createGroupJukebox(newGroup._id, { title: STARTER_JUKEBOX_THEME_BY_LANGUAGE[language] });
     return newGroup;
 }
 

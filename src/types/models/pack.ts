@@ -11,6 +11,7 @@ export enum PackStatus {
 export enum PackType {
     Question = "question",
     Rally = "rally",
+    Jukebox = "jukebox",
 }
 
 export interface IPack {
@@ -21,7 +22,7 @@ export interface IPack {
     description: string;
     category: string;
     tags: string[];
-    /** How many questions, or tasks in a Rally pack. */
+    /** How many questions, tasks in a Rally pack or themes in a Jukebox pack. */
     questionCount: number;
     status: PackStatus;
     createdAt: Date;

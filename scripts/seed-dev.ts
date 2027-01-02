@@ -1,13 +1,17 @@
 /**
- * Loads the starter packs, which creating a group needs, and the Rally packs into an
- * empty local database.
+ * Loads the starter packs, which creating a group needs, and the Rally and Jukebox packs
+ * into an empty local database.
  * Usage: npm run db:seed
  */
 import { readFileSync } from "node:fs";
 import mongoose from "mongoose";
 import dbConnect from "@/db/dbConnect";
 import Pack from "@/db/models/Pack";
-import { createRallyPack, createTemplatesFromArray } from "@/lib/services/question/template";
+import {
+    createJukeboxPack,
+    createRallyPack,
+    createTemplatesFromArray,
+} from "@/lib/services/question/template";
 import { GROUP_LANGUAGES } from "@/types/models/group";
 
 const RALLY_PACKS = {
@@ -48,6 +52,19 @@ async function main() {
             });
             console.warn(`${packId}: ${loaded} tasks`);
         }
+    }
+    for (const language of GROUP_LANGUAGES) {
+        const packId = `jukebox-mixtape-v1-${language}`;
+        if (await Pack.exists({ packId })) {
+            console.warn(`${packId} is already there`);
+            continue;
+        }
+        const themes = JSON.parse(readFileSync(`data/${language}/jukebox-mixtape.json`, "utf8"));
+        const { loaded } = await createJukeboxPack(packId, themes, {
+            name: "Mixtape",
+            tags: [language],
+        });
+        console.warn(`${packId}: ${loaded} themes`);
     }
 }
 

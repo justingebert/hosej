@@ -5,7 +5,7 @@ vi.mock("@/lib/integrations/push", () => import("@/test/fakes/push"));
 vi.mock("@/lib/integrations/storage", () => import("@/test/fakes/storage"));
 
 import { setupTestDb, teardownTestDb, clearCollections } from "@/test/db";
-import { makeGroup, makeQuestion, makeRally, makeUser } from "@/test/factories";
+import { makeGroup, makeJukebox, makeQuestion, makeRally, makeUser } from "@/test/factories";
 import Photobooth from "@/db/models/Photobooth";
 import Question from "@/db/models/Question";
 import Rally from "@/db/models/Rally";
@@ -160,6 +160,42 @@ describe("getHistoryEntries", () => {
         expect(await entries({ search: "zebra" })).toEqual([]);
         expect(await entries({ writtenBy: [userId] })).toEqual([]);
         expect(await titles()).toEqual(["Q20"]);
+    });
+
+    it("adds ended Jukeboxes with songs, for apps that ask for them", async () => {
+        const { userId, groupId, question, titles } = await setup();
+        await question("Q20", day(20));
+        const make = (title: string | undefined, start: number, songs: number, active = false) =>
+            makeJukebox({
+                groupId: new Types.ObjectId(groupId),
+                title,
+                active,
+                createdAt: day(start),
+                songs: Array.from({ length: songs }, () => ({
+                    title: "S",
+                    artist: "A",
+                    submittedBy: new Types.ObjectId(),
+                })),
+            });
+        const { _id } = await make("Best song for a long drive", 18, 2);
+        await make("Empty", 19, 0);
+        await make("Running", 21, 1, true);
+
+        const all = { limit: 10, offset: 0, jukebox: true };
+        expect((await getHistoryEntries(userId, groupId, all))[1]).toEqual({
+            type: "jukebox",
+            _id: _id.toString(),
+            title: "Best song for a long drive",
+            date: day(18),
+        });
+
+        expect(await titles()).toEqual(["Q20"]);
+        const withJukebox = (filter = {}) => titles({ jukebox: true, ...filter });
+        expect(await withJukebox()).toEqual(["Q20", "Best song for a long drive"]);
+        expect(await withJukebox({ kinds: ["jukebox"] })).toEqual(["Best song for a long drive"]);
+        expect(await withJukebox({ kinds: ["rally"] })).toEqual([]);
+        expect(await withJukebox({ search: "DRIVE" })).toEqual(["Best song for a long drive"]);
+        expect(await withJukebox({ writtenBy: [userId] })).toEqual([]);
     });
 
     it("is for members only", async () => {

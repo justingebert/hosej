@@ -4,18 +4,14 @@ import User from "@/db/models/User";
 import Group from "@/db/models/Group";
 import type { createSong, IJukebox, IRating, ISong } from "@/types/models/jukebox";
 import type { IUser } from "@/types/models/user";
-import type { IGroup } from "@/types/models/group";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/api/errorHandling";
 import { getSong } from "@/lib/integrations/appleMusic";
-import { sendNotification } from "@/lib/integrations/push";
-import { notify } from "@/lib/integrations/expoPush";
-import { NotificationEvent } from "@/lib/notifications/templates";
-import { createChatForEntity } from "@/lib/services/chat";
-import { EntityModel } from "@/types/models/chat";
-import { clearActivityForEntities, recordActivity } from "@/lib/services/activity";
+import { recordActivity } from "@/lib/services/activity";
+import { addPointsToMember } from "@/lib/services/group";
+import { ADDED_SONG_POINTS, RATED_ALL_SONGS_POINTS } from "@/lib/utils/POINT_CONFIG";
 import { ActivityFeature, ActivityType } from "@/types/models/activityEvent";
 import { resolveAvatarUrl } from "@/lib/services/user/user";
-import type { Types } from "mongoose";
+import type { FilterQuery } from "mongoose";
 
 // ─── Query helpers ───────────────────────────────────────────
 
@@ -55,21 +51,29 @@ function processSongs(
 
 // ─── Public API ──────────────────────────────────────────────
 
+/** The latest one. A list, because groups once had several at the same time. */
 export async function getJukeboxes(
     userId: string,
     groupId: string,
     options?: { isActive?: boolean }
 ) {
-    const group = await Group.findById(groupId).orFail();
+    return findJukeboxes(userId, {
+        groupId,
+        ...(options?.isActive !== undefined && { active: options.isActive }),
+    });
+}
 
-    const query: Partial<IJukebox> = { groupId: groupId as any };
-    if (options?.isActive !== undefined) {
-        query.active = options.isActive;
-    }
+/** Also an old one, opened from the history. */
+export async function getJukebox(userId: string, groupId: string, jukeboxId: string) {
+    const [jukebox] = await findJukeboxes(userId, { groupId, _id: jukeboxId });
+    if (!jukebox) throw new NotFoundError("Jukebox not found");
+    return jukebox;
+}
 
+async function findJukeboxes(userId: string, query: FilterQuery<IJukebox>) {
     const jukeboxes = await Jukebox.find(query)
         .sort({ createdAt: -1 })
-        .limit(group.features.jukebox.settings.concurrent.length)
+        .limit(1)
         .populate<{
             songs: (ISong & { submittedBy: IUser; ratings: (IRating & { userId: IUser })[] })[];
         }>([
@@ -151,6 +155,7 @@ export async function addSong(
         { new: true }
     );
     if (!updated) throw new ConflictError("You have already submitted a song to this jukebox");
+    await addPoints(groupId, userId, ADDED_SONG_POINTS);
 
     recordActivity({
         groupId,
@@ -164,13 +169,18 @@ export async function addSong(
     return updated;
 }
 
+async function addPoints(groupId: string, userId: string, points: number) {
+    await addPointsToMember(await Group.findById(groupId).orFail(), userId, points);
+}
+
+/** `points`: 1 when that was the last song left to rate, once per Jukebox. */
 export async function rateSong(
     jukeboxId: string,
     groupId: string,
     songId: string,
     userId: string,
     rating: number
-) {
+): Promise<{ song: ISong; points: number }> {
     if (typeof rating !== "number" || rating <= 0 || rating > 100) {
         throw new ValidationError("Rating must be a number between 1 and 100");
     }
@@ -178,6 +188,9 @@ export async function rateSong(
     const jukebox = await Jukebox.findOne({ _id: jukeboxId, groupId });
     if (!jukebox) {
         throw new NotFoundError("Jukebox not found");
+    }
+    if (!jukebox.active) {
+        throw new ConflictError("This Jukebox is over");
     }
 
     const song = jukebox.songs.find((s: ISong) => s._id.toString() === songId);
@@ -208,78 +221,24 @@ export async function rateSong(
         meta: { songId },
     }).catch((err) => console.error("Activity log failed", err));
 
-    return updated.songs.find((s: ISong) => s._id.toString() === songId)!;
-}
+    // Only when no song of somebody else is left without their rating. Who is in the list already
+    // changes nothing, so it counts once.
+    const { modifiedCount } = await Jukebox.updateOne(
+        {
+            _id: jukeboxId,
+            songs: {
+                $not: {
+                    $elemMatch: {
+                        submittedBy: { $ne: userId },
+                        "ratings.userId": { $ne: userId },
+                    },
+                },
+            },
+        },
+        { $addToSet: { ratedAll: userId } }
+    );
+    const points = modifiedCount === 1 ? RATED_ALL_SONGS_POINTS : 0;
+    if (points > 0) await addPoints(groupId, userId, points);
 
-export async function activateJukeboxes(group: IGroup) {
-    const today = new Date();
-    const activationDays = group.features.jukebox.settings.activationDays;
-    const lastDayOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-    const isLastDayOfMonth = today.getDate() === lastDayOfMonth;
-    const shouldActivate =
-        activationDays.includes(today.getDate()) ||
-        (activationDays.includes(0) && isLastDayOfMonth);
-    if (!shouldActivate) {
-        return;
-    }
-
-    const oldActive = await Jukebox.find({ active: true, groupId: group._id }, { _id: 1 });
-    await Jukebox.updateMany({ active: true, groupId: group._id }, { active: false });
-    if (oldActive.length > 0) {
-        clearActivityForEntities(oldActive.map((j) => j._id)).catch((err) =>
-            console.error("Activity cleanup failed", err)
-        );
-    }
-
-    for (let i = 0; i < group.features.jukebox.settings.concurrent.length; i++) {
-        await createGroupJukebox(group._id, group.features.jukebox.settings.concurrent[i]);
-    }
-
-    const monthName = new Intl.DateTimeFormat("en-US", { month: "long" }).format(today);
-    await sendNotification({
-        event: NotificationEvent.JukeboxNew,
-        context: { monthName },
-        groupId: group._id,
-    });
-    // Mobile push (Expo) — disjoint audience from the legacy FCM send above.
-    await notify({
-        event: NotificationEvent.JukeboxNew,
-        context: { monthName },
-        groupId: group._id,
-        prefKey: "jukeboxNew",
-        data: { type: "jukeboxNew", groupId: group._id.toString() },
-    });
-}
-
-export async function createGroupJukebox(
-    groupId: string | Types.ObjectId,
-    title: string
-): Promise<void> {
-    const newJukebox = await new Jukebox({
-        groupId,
-        active: true,
-        title,
-    }).save();
-
-    const newChat = await createChatForEntity(groupId, newJukebox._id, EntityModel.Jukebox);
-    newJukebox.chat = newChat._id;
-    await newJukebox.save();
-
-    recordActivity({
-        groupId,
-        type: ActivityType.JukeboxActivated,
-        feature: ActivityFeature.Jukebox,
-        entityId: String(newJukebox._id),
-        meta: { title: newJukebox.title },
-    }).catch((err) => console.error("Activity log failed", err));
-}
-
-export async function deactivateGroupJukeboxes(groupId: string) {
-    const oldActive = await Jukebox.find({ active: true, groupId }, { _id: 1 });
-    await Jukebox.updateMany({ active: true, groupId }, { active: false });
-    if (oldActive.length > 0) {
-        clearActivityForEntities(oldActive.map((j) => j._id)).catch((err) =>
-            console.error("Activity cleanup failed", err)
-        );
-    }
+    return { song: updated.songs.find((s: ISong) => s._id.toString() === songId)!, points };
 }

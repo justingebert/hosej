@@ -40,6 +40,15 @@ describe("size limits of what is stored", () => {
         expect([web(142), web(5000)]).toEqual([true, false]);
     });
 
+    it("limits the theme of the Jukebox and how often it starts", () => {
+        const jukebox = (settings: object) =>
+            UpdateGroupSchema.safeParse({ features: { jukebox: { settings } } }).success;
+        expect([7, 14, 30, null].map((everyDays) => jukebox({ everyDays }))).not.toContain(false);
+        expect([0, 91, "7"].map((everyDays) => jukebox({ everyDays }))).not.toContain(true);
+        expect(["a", "a".repeat(40)].map((theme) => jukebox({ theme }))).not.toContain(false);
+        expect(["", "  ", "a".repeat(41)].map((theme) => jukebox({ theme }))).not.toContain(true);
+    });
+
     it("limits the packs of a group", () => {
         const packs = (list: string[]) =>
             UpdateGroupSchema.safeParse({ features: { questions: { settings: { packs: list } } } })

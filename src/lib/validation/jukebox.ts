@@ -14,6 +14,14 @@ export const AddSongSchema = z
     .transform((body) => body.appleMusicId ?? body.spotifyTrackId)
     .pipe(AppleMusicId);
 
+/** The one that should end. Left out when none is running. */
+export const StartJukeboxSchema = z.object({
+    jukeboxId: z
+        .string()
+        .regex(/^[0-9a-f]{24}$/i)
+        .optional(),
+});
+
 export const RateSongSchema = z.object({
     rating: z.number().int().min(1).max(100),
 });

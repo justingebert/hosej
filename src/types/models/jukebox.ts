@@ -27,9 +27,14 @@ export type createSong = Omit<ISong, "_id">;
 export interface IJukebox {
     _id: Types.ObjectId;
     groupId: Types.ObjectId | string;
+    /** The theme. */
     title?: string;
+    /** Only themes from packs: which one it is. */
+    templateId?: Types.ObjectId;
     active: boolean;
     songs: ISong[];
+    /** Who got the point for rating everything. Only there when asked for with `select`. */
+    ratedAll?: (Types.ObjectId | string)[];
     chat: Types.ObjectId;
     createdAt: Date;
 }

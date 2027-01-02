@@ -1,4 +1,5 @@
 import { Types, type PipelineStage } from "mongoose";
+import Jukebox from "@/db/models/Jukebox";
 import Photobooth from "@/db/models/Photobooth";
 import Question from "@/db/models/Question";
 import Rally from "@/db/models/Rally";
@@ -11,7 +12,7 @@ import { isUserInGroup } from "./group";
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
 const PHOTOBOOTH_TITLE = "Photobooth";
 
-export type HistoryKind = QuestionType | "rally" | "photobooth";
+export type HistoryKind = QuestionType | "rally" | "photobooth" | "jukebox";
 
 type Row = Pick<HistoryEntry, "type" | "title" | "date"> & {
     _id: Types.ObjectId;
@@ -19,7 +20,7 @@ type Row = Pick<HistoryEntry, "type" | "title" | "date"> & {
     photos?: { _id: Types.ObjectId; backKey: string }[];
 };
 
-/** Past questions, finished Rallies and Photobooths in one list, newest first. */
+/** Past questions, finished Rallies, Photobooths and Jukeboxes in one list, newest first. */
 export async function getHistoryEntries(
     userId: string,
     groupId: string,
@@ -30,6 +31,7 @@ export async function getHistoryEntries(
         kinds = [],
         writtenBy = [],
         photobooth = false,
+        jukebox = false,
     }: {
         limit: number;
         offset: number;
@@ -40,6 +42,8 @@ export async function getHistoryEntries(
         writtenBy?: string[];
         /** Whether the app can show Photobooths. */
         photobooth?: boolean;
+        /** Whether it can show an old Jukebox. */
+        jukebox?: boolean;
     },
     now = new Date()
 ): Promise<HistoryEntry[]> {
@@ -50,7 +54,9 @@ export async function getHistoryEntries(
         $regex: search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
         $options: "i",
     };
-    const questionTypes = kinds.filter((kind) => kind !== "rally" && kind !== "photobooth");
+    const questionTypes = kinds.filter(
+        (kind) => kind !== "rally" && kind !== "photobooth" && kind !== "jukebox"
+    );
     const withQuestions = kinds.length === 0 || questionTypes.length > 0;
     const withRallies = (kinds.length === 0 || kinds.includes("rally")) && writtenBy.length === 0;
     const withPhotobooths =
@@ -58,6 +64,9 @@ export async function getHistoryEntries(
         (kinds.length === 0 || kinds.includes("photobooth")) &&
         writtenBy.length === 0 &&
         (!search || PHOTOBOOTH_TITLE.toLowerCase().includes(search.toLowerCase()));
+
+    const withJukeboxes =
+        jukebox && (kinds.length === 0 || kinds.includes("jukebox")) && writtenBy.length === 0;
 
     const questions: PipelineStage.Match["$match"] = {
         groupId: group,
@@ -80,6 +89,13 @@ export async function getHistoryEntries(
         groupId: group,
         closesAt: { $lte: now },
         "photos.0": { $exists: true },
+    };
+
+    const jukeboxes: PipelineStage.Match["$match"] = {
+        groupId: group,
+        active: false,
+        "songs.0": { $exists: true },
+        ...(text && { title: text }),
     };
 
     const rows = await Question.aggregate<Row>([
@@ -133,6 +149,25 @@ export async function getHistoryEntries(
                                       title: PHOTOBOOTH_TITLE,
                                       date: "$startedAt",
                                       photos: { $slice: ["$photos", 3] },
+                                  },
+                              },
+                          ],
+                      },
+                  },
+              ]
+            : []),
+        ...(withJukeboxes
+            ? [
+                  {
+                      $unionWith: {
+                          coll: Jukebox.collection.name,
+                          pipeline: [
+                              { $match: jukeboxes },
+                              {
+                                  $project: {
+                                      type: "jukebox",
+                                      title: { $ifNull: ["$title", "Jukebox"] },
+                                      date: "$createdAt",
                                   },
                               },
                           ],
