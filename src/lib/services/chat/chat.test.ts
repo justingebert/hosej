@@ -9,13 +9,7 @@ vi.mock("next/server", async (importOriginal) => ({
 
 import { setupTestDb, teardownTestDb, clearCollections } from "@/test/db";
 import { makeUser, makeGroup, makeChat } from "@/test/factories";
-import {
-    createChatForEntity,
-    getChatById,
-    getChatByIdForGroup,
-    addMessage,
-    addMessageToGroupChat,
-} from "./chat";
+import { createChatForEntity, getChatByIdForGroup, addMessageToGroupChat } from "./chat";
 import Chat from "@/db/models/Chat";
 import User from "@/db/models/User";
 import { NotFoundError, ValidationError } from "@/lib/api/errorHandling";
@@ -47,25 +41,6 @@ describe("createChatForEntity", () => {
         const result = await createChatForEntity(group._id, entityId, EntityModel.Rally);
 
         expect(result.entityModel).toBe(EntityModel.Rally);
-    });
-});
-
-describe("getChatById", () => {
-    it("returns a chat with populated message users", async () => {
-        const user = await makeUser({ username: "TestUser" });
-        const chat = await makeChat({
-            messages: [{ user: user._id, message: "Hello" }],
-        });
-
-        const result = await getChatById(chat._id.toString());
-
-        expect(result.messages).toHaveLength(1);
-        const msgUser = result.messages[0].user as unknown as { username: string };
-        expect(msgUser.username).toBe("TestUser");
-    });
-
-    it("throws NotFoundError when chat not found", async () => {
-        await expect(getChatById(new Types.ObjectId().toString())).rejects.toThrow(NotFoundError);
     });
 });
 
@@ -119,63 +94,6 @@ describe("getChatByIdForGroup", () => {
     });
 });
 
-describe("addMessage", () => {
-    it("adds a message and persists it", async () => {
-        const user = await makeUser();
-        const chat = await makeChat();
-
-        const result = await addMessage(chat._id.toString(), user._id.toString(), "Hello!");
-
-        expect(result.message).toBe("Hello!");
-
-        const reloaded = await Chat.findById(chat._id);
-        expect(reloaded?.messages).toHaveLength(1);
-        expect(reloaded?.messages[0].message).toBe("Hello!");
-    });
-
-    it("trims the message before saving", async () => {
-        const user = await makeUser();
-        const chat = await makeChat();
-
-        await addMessage(chat._id.toString(), user._id.toString(), "  Hello!  ");
-
-        const reloaded = await Chat.findById(chat._id);
-        expect(reloaded?.messages[0].message).toBe("Hello!");
-    });
-
-    it("throws ValidationError for empty message", async () => {
-        const user = await makeUser();
-        const chat = await makeChat();
-
-        await expect(addMessage(chat._id.toString(), user._id.toString(), "")).rejects.toThrow(
-            ValidationError
-        );
-        await expect(addMessage(chat._id.toString(), user._id.toString(), "   ")).rejects.toThrow(
-            ValidationError
-        );
-    });
-
-    it("throws ValidationError for non-string message", async () => {
-        const user = await makeUser();
-        const chat = await makeChat();
-
-        await expect(
-            addMessage(chat._id.toString(), user._id.toString(), null as unknown as string)
-        ).rejects.toThrow(ValidationError);
-        await expect(
-            addMessage(chat._id.toString(), user._id.toString(), undefined as unknown as string)
-        ).rejects.toThrow(ValidationError);
-    });
-
-    it("throws NotFoundError when chat not found", async () => {
-        const user = await makeUser();
-
-        await expect(
-            addMessage(new Types.ObjectId().toString(), user._id.toString(), "Hello")
-        ).rejects.toThrow(NotFoundError);
-    });
-});
-
 describe("addMessageToGroupChat", () => {
     it("adds a message when the chat belongs to the requested group", async () => {
         const user = await makeUser();
@@ -193,6 +111,37 @@ describe("addMessageToGroupChat", () => {
 
         const reloaded = await Chat.findById(chat._id);
         expect(reloaded?.messages).toHaveLength(1);
+    });
+
+    it("trims the message before saving", async () => {
+        const user = await makeUser();
+        const group = await makeGroup();
+        const chat = await makeChat({ group: group._id });
+
+        await addMessageToGroupChat(
+            group._id.toString(),
+            chat._id.toString(),
+            user._id.toString(),
+            "  Hello!  "
+        );
+
+        const reloaded = await Chat.findById(chat._id);
+        expect(reloaded?.messages[0].message).toBe("Hello!");
+    });
+
+    it.each(["", "   ", null, undefined])("throws ValidationError for %j", async (message) => {
+        const user = await makeUser();
+        const group = await makeGroup();
+        const chat = await makeChat({ group: group._id });
+
+        await expect(
+            addMessageToGroupChat(
+                group._id.toString(),
+                chat._id.toString(),
+                user._id.toString(),
+                message as string
+            )
+        ).rejects.toThrow(ValidationError);
     });
 
     it("lets nobody fill a chat alone", async () => {
