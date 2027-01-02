@@ -9,6 +9,7 @@ import { assertImageKeyInFolder } from "@/lib/utils/imageKey";
 import { resolveAvatarUrl } from "@/lib/services/user/user";
 import { CREATED_QUESTION_POINTS, VOTED_QUESTION_POINTS } from "@/lib/utils/POINT_CONFIG";
 import { createChatForEntity } from "@/lib/services/chat";
+import { addPointsToMember } from "@/lib/services/group";
 import { clearActivityForEntities, recordActivity } from "@/lib/services/activity";
 import { ActivityFeature, ActivityType } from "@/types/models/activityEvent";
 import { EntityModel } from "@/types/models/chat";
@@ -199,7 +200,7 @@ export async function createQuestion(
     await newQuestion.save();
 
     const group = await Group.findById(groupId).orFail();
-    await group.addPoints(userId, CREATED_QUESTION_POINTS);
+    await addPointsToMember(group, userId, CREATED_QUESTION_POINTS);
 
     return newQuestion;
 }
@@ -422,7 +423,7 @@ export async function voteOnQuestion(
 
     const group = await Group.findById(groupId);
     if (!group) throw new NotFoundError("Group not found");
-    await group.addPoints(user._id.toString(), VOTED_QUESTION_POINTS);
+    await addPointsToMember(group, user._id, VOTED_QUESTION_POINTS);
 
     recordActivity({
         groupId,

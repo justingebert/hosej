@@ -1,8 +1,7 @@
 import mongoose from "mongoose";
 import type { Model } from "mongoose";
-import type { IGroup, IGroupMember, IGroupMethods } from "@/types/models/group";
+import type { IGroup, IGroupMember } from "@/types/models/group";
 import { GROUP_LANGUAGES } from "@/types/models/group";
-import { addPointsToMember } from "@/lib/services/group";
 import { generateInviteCode } from "@/lib/services/group/inviteCode";
 
 const memberSchema = new mongoose.Schema<IGroupMember>({
@@ -20,11 +19,7 @@ const memberSchema = new mongoose.Schema<IGroupMember>({
     },
 });
 
-const groupSchema = new mongoose.Schema<
-    IGroup,
-    Model<IGroup, object, IGroupMethods>,
-    IGroupMethods
->({
+const groupSchema = new mongoose.Schema<IGroup>({
     name: { type: String, required: true },
     admin: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     // `sparse` so groups created before invite codes existed (no value) don't collide on the unique index.
@@ -77,11 +72,6 @@ const groupSchema = new mongoose.Schema<
     createdAt: { type: Date, default: Date.now },
 });
 
-groupSchema.methods.addPoints = async function (userId: string, points: number) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await addPointsToMember(this as any, userId, points);
-};
-
 groupSchema.index({ name: 1 });
 
 // Ensure every group has a shareable invite code on save (new groups, and any
@@ -92,10 +82,6 @@ groupSchema.pre("save", function () {
     if (!this.inviteCode) this.inviteCode = generateInviteCode();
 });
 
-type GroupModel = Model<IGroup, object, IGroupMethods>;
-
-const Group: GroupModel =
-    (mongoose.models.Group as GroupModel) ||
-    mongoose.model<IGroup, GroupModel>("Group", groupSchema);
+const Group: Model<IGroup> = mongoose.models.Group || mongoose.model<IGroup>("Group", groupSchema);
 
 export default Group;
