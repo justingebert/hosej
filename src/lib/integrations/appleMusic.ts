@@ -72,13 +72,13 @@ const ask = (path: string) =>
     });
 
 /**
- * Apple's open search, with the same songs under the same ids. For the minutes in which
- * some of Apple's servers refuse every token (FB25810322). Not always, because it only
- * takes about 20 questions a minute.
+ * Apple's open search, with the same songs under the same ids. For when Apple Music doesn't
+ * answer: for minutes at a time some of its servers refuse every token (FB25810322), and now
+ * and then it is busy. Not always, because it only takes about 20 questions a minute.
  */
-async function askOpenSearch(path: string): Promise<AppleSong[]> {
-    // Every time means that the key is wrong.
-    console.warn("Apple Music refused the token, asking the open search");
+async function askOpenSearch(path: string, status: number): Promise<AppleSong[]> {
+    // 401 every time means that the key is wrong.
+    console.warn(`Apple Music answered ${status}, asking the open search`);
     const response = await fetch(`https://itunes.apple.com${path}&country=de&entity=song`, {
         signal: AbortSignal.timeout(8000),
     });
@@ -111,10 +111,10 @@ function toSong({ id, attributes }: SongResource): AppleSong {
 export async function searchSongs(query: string): Promise<AppleSong[]> {
     const params = new URLSearchParams({ types: "songs", limit: "20", term: query });
     const response = await ask(`/search?${params}`);
-    if (response.status === 401) {
-        return askOpenSearch(`/search?${new URLSearchParams({ limit: "20", term: query })}`);
+    if (!response.ok) {
+        const path = `/search?${new URLSearchParams({ limit: "20", term: query })}`;
+        return askOpenSearch(path, response.status);
     }
-    if (!response.ok) throw new Error(`Apple Music search failed: ${response.status}`);
 
     const { results } = await response.json();
     return (results.songs?.data ?? []).map(toSong);
@@ -124,10 +124,10 @@ export async function searchSongs(query: string): Promise<AppleSong[]> {
 export async function getSong(appleMusicId: string): Promise<AppleSong | null> {
     const response = await ask(`/songs/${encodeURIComponent(appleMusicId)}`);
     if (response.status === 404) return null;
-    if (response.status === 401) {
-        return (await askOpenSearch(`/lookup?id=${encodeURIComponent(appleMusicId)}`))[0] ?? null;
+    if (!response.ok) {
+        const path = `/lookup?id=${encodeURIComponent(appleMusicId)}`;
+        return (await askOpenSearch(path, response.status))[0] ?? null;
     }
-    if (!response.ok) throw new Error(`Apple Music song failed: ${response.status}`);
 
     const { data } = await response.json();
     return data[0] ? toSong(data[0]) : null;

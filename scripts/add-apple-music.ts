@@ -71,7 +71,8 @@ async function main() {
             }
         );
     }
-    for (let i = 0; i < open.length; i += 5) await Promise.all(open.slice(i, i + 5).map(add));
+    // One at a time, or Apple Music gets too many questions, and its open search finds less.
+    for (const entry of open) await add(entry);
     console.warn(`${found} of ${open.length} found${write ? " and saved" : ", nothing saved"}`);
 }
 
