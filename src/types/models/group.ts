@@ -83,14 +83,7 @@ export interface IGroup {
     createdAt: Date;
 }
 
-/**
- * Instance methods defined on Group documents.
- */
-export interface IGroupMethods {
-    addPoints(userId: string, points: number): Promise<void>;
-}
-
-export type GroupDocument = HydratedDocument<IGroup, IGroupMethods>;
+export type GroupDocument = HydratedDocument<IGroup>;
 
 export interface UpdateGroupFeatures {
     questions?: {
