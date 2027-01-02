@@ -1,4 +1,4 @@
-export { addPointsToMember, getGroupMembers, joinGroup, removeMember } from "./member";
+export { addPointsToMember, getGroupMembers, removeMember } from "./member";
 export {
     getOrCreateInviteCode,
     resetInviteCode,

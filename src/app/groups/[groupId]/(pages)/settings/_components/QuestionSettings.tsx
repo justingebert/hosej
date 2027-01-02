@@ -15,7 +15,6 @@ const COUNT_CHOICES = [1, 2, 3];
 interface QuestionSettingsProps {
     groupId: string;
     questionCount: number;
-    lastQuestionDate: string | null;
     onQuestionCountChange: (value: number) => void;
 }
 
@@ -24,7 +23,6 @@ type PackWithStatus = PackDTO & { added: boolean };
 export function QuestionSettings({
     groupId,
     questionCount,
-    lastQuestionDate,
     onQuestionCountChange,
 }: QuestionSettingsProps) {
     const { toast } = useToast();

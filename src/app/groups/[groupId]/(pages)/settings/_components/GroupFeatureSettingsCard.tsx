@@ -47,7 +47,6 @@ export function GroupFeatureSettingsCard({
                         <QuestionSettings
                             groupId={groupId}
                             questionCount={questions.settings.questionCount}
-                            lastQuestionDate={questions.settings.lastQuestionDate}
                             onQuestionCountChange={onQuestionCountChange}
                         />
                     </FeatureSettingsAccordionSimple>

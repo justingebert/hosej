@@ -118,9 +118,6 @@ export type GroupMemberDTO = ToDTO<IGroupMember> & {
 };
 export type GroupDTO = Omit<ToDTO<IGroup>, "members"> & { members: GroupMemberDTO[] };
 
-/** API response type for GET /groups/[groupId] — includes computed field */
-export type GroupWithAdminDTO = GroupDTO & { userIsAdmin: boolean };
-
 export interface GroupStatsDTO {
     group: IGroup;
     questionsUsedCount: number;
