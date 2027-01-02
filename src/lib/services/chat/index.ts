@@ -1,7 +1,1 @@
-export {
-    createChatForEntity,
-    getChatById,
-    getChatByIdForGroup,
-    addMessage,
-    addMessageToGroupChat,
-} from "./chat";
+export { createChatForEntity, getChatByIdForGroup, addMessageToGroupChat } from "./chat";

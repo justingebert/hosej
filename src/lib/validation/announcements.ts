@@ -6,5 +6,3 @@ export const FeedbackSubmissionSchema = z.object({
         z.union([z.string().max(2000), z.number().finite(), z.boolean()])
     ),
 });
-
-export type FeedbackSubmission = z.infer<typeof FeedbackSubmissionSchema>;

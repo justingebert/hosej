@@ -12,11 +12,6 @@ import { createQuestionFromTemplate } from "./question";
 import { validateTemplates } from "./validateTemplateQuestions";
 import type { Types } from "mongoose";
 
-// ─── Re-exports ─────────────────────────────────────────────────────────────
-
-export { validateTemplates, formatValidationErrors } from "./validateTemplateQuestions";
-export type { TemplateInput, ValidationResult } from "./validateTemplateQuestions";
-
 // ─── Pack versions ──────────────────────────────────────────────────────────
 // A pack never changes once it's uploaded. An improved pack is uploaded as the
 // next version under the same name: "travel-v1-de" → "travel-v2-de". Groups get
@@ -300,24 +295,6 @@ export async function getGroupPacks(
 }
 
 // ─── Pack lifecycle ─────────────────────────────────────────────────────────
-
-export async function updatePackStatus(packId: string, status: PackStatus): Promise<IPack> {
-    if (!Object.values(PackStatus).includes(status)) {
-        throw new ValidationError(`Invalid pack status: ${status}`);
-    }
-
-    const updated = await Pack.findOneAndUpdate(
-        { packId },
-        { $set: { status } },
-        { new: true }
-    ).lean();
-
-    if (!updated) {
-        throw new NotFoundError(`Pack "${packId}" not found`);
-    }
-
-    return updated;
-}
 
 export async function updatePack(
     packId: string,

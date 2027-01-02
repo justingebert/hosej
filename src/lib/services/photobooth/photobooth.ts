@@ -50,10 +50,7 @@ export async function startDuePhotobooths(now = new Date()): Promise<void> {
     }
 }
 
-export async function startPhotobooth(
-    group: GroupDocument,
-    now: Date
-): Promise<PhotoboothDocument> {
+async function startPhotobooth(group: GroupDocument, now: Date): Promise<PhotoboothDocument> {
     const groupId = group._id;
     const before = await Photobooth.find({ groupId }).select("_id");
     // One at a time: with daily photobooths the last one can still be open.

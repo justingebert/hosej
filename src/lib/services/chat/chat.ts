@@ -39,19 +39,6 @@ export async function createChatForEntity(
 }
 
 /**
- * Get a chat by ID with populated message users.
- */
-export async function getChatById(chatId: string): Promise<ChatDocument> {
-    const chat = await Chat.findById(chatId).populate({
-        path: "messages.user",
-        model: User,
-        select: AUTHOR_FIELDS,
-    });
-    if (!chat) throw new NotFoundError("Chat not found");
-    return chat;
-}
-
-/**
  * Get a chat by ID with populated message users, scoped to the requested group.
  */
 export async function getChatByIdForGroup(
@@ -68,20 +55,8 @@ export async function getChatByIdForGroup(
 }
 
 /**
- * Add a message to a chat. Returns the newly created message subdocument.
+ * Add a message to a chat of this group. Returns the newly created message subdocument.
  */
-export async function addMessage(
-    chatId: string,
-    userId: string,
-    message: string
-): Promise<IMessage> {
-    const trimmed = normalizeMessage(message);
-    const chat = await Chat.findById(chatId);
-    if (!chat) throw new NotFoundError("Chat not found");
-
-    return addMessageToChat(chat, userId, trimmed);
-}
-
 export async function addMessageToGroupChat(
     groupId: string | Types.ObjectId,
     chatId: string,

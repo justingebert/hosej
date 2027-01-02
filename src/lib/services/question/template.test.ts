@@ -12,7 +12,7 @@ import {
     getAllPacks,
     getGroupPacks,
     getLatestPackId,
-    updatePackStatus,
+    updatePack,
     deletePack,
 } from "./template";
 import QuestionTemplate from "@/db/models/QuestionTemplate";
@@ -444,7 +444,7 @@ describe("pack versions", () => {
     });
 });
 
-describe("updatePackStatus", () => {
+describe("updatePack", () => {
     it("changes status and returns updated pack", async () => {
         await Pack.create({
             packId: "pack-x",
@@ -452,7 +452,7 @@ describe("updatePackStatus", () => {
             status: PackStatus.Active,
         });
 
-        const result = await updatePackStatus("pack-x", PackStatus.Deprecated);
+        const result = await updatePack("pack-x", { status: PackStatus.Deprecated });
 
         expect(result.status).toBe(PackStatus.Deprecated);
         const reloaded = await Pack.findOne({ packId: "pack-x" });
@@ -460,7 +460,7 @@ describe("updatePackStatus", () => {
     });
 
     it("throws NotFoundError when pack missing", async () => {
-        await expect(updatePackStatus("ghost", PackStatus.Deprecated)).rejects.toThrow(
+        await expect(updatePack("ghost", { status: PackStatus.Deprecated })).rejects.toThrow(
             NotFoundError
         );
     });
