@@ -54,6 +54,9 @@ const groupSchema = new mongoose.Schema<
         },
         jukebox: {
             settings: {
+                everyDays: { type: Number, default: 30 },
+                theme: { type: String, default: "Recommended" },
+                packs: { type: [String], default: [] },
                 concurrent: { type: [String], default: ["Jukebox"] },
                 activationDays: { type: [Number], default: [1] },
             },

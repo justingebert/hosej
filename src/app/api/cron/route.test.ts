@@ -34,11 +34,9 @@ const runJob = async () => {
     expect(response.status).toBe(200);
 };
 
-/** A group with three questions and a Rally waiting, and a Jukebox that starts today. */
+/** A group with three questions and a Rally waiting, and a Jukebox to start. */
 async function makeWaitingGroup() {
-    const group = await makeGroup({
-        features: { jukebox: { settings: { activationDays: [TODAY.getDate()] } } },
-    });
+    const group = await makeGroup();
     for (const question of ["1", "2", "3"]) {
         await makeQuestion({
             groupId: group._id,

@@ -2,8 +2,12 @@ import { z } from "zod";
 import { GROUP_LANGUAGES } from "@/types/models/group";
 import { QuestionType } from "@/types/models/question";
 
+const EveryDays = z.number().int().min(1).max(90).nullable();
+
 const JukeboxSettingsSchema = z
     .object({
+        everyDays: EveryDays,
+        theme: z.string().trim().min(1).max(40),
         concurrent: z
             .array(z.string().trim().min(1).max(40))
             .min(1)
@@ -31,7 +35,7 @@ const GroupFeaturesSchema = z
         rallies: z.object({
             settings: z
                 .object({
-                    everyDays: z.number().int().min(1).max(90).nullable(),
+                    everyDays: EveryDays,
                     rallyCount: z.number().int().min(1).max(3),
                     rallyGapDays: z.number().int().min(0),
                 })
@@ -84,15 +88,21 @@ const list = z
     .optional()
     .transform((value) => value?.split(",").filter(Boolean) ?? []);
 
+/** "1", or left out. */
+const flag = z
+    .literal("1")
+    .optional()
+    .transform((value) => value === "1");
+
 export const HistoryEntriesQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(100).default(25),
     offset: z.coerce.number().int().min(0).default(0),
     search: z.string().max(200).optional(),
-    kinds: list.pipe(z.array(z.union([z.enum(QuestionType), z.enum(["rally", "photobooth"])]))),
+    kinds: list.pipe(
+        z.array(z.union([z.enum(QuestionType), z.enum(["rally", "photobooth", "jukebox"])]))
+    ),
     writtenBy: list.pipe(z.array(z.string().regex(/^[0-9a-f]{24}$/i))),
-    // Older apps can't open one.
-    photobooth: z
-        .literal("1")
-        .optional()
-        .transform((value) => value === "1"),
+    // Older apps can't open these.
+    photobooth: flag,
+    jukebox: flag,
 });

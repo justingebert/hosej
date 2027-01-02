@@ -112,6 +112,7 @@ export type JukeboxOverrides = Partial<{
     title: string;
     active: boolean;
     songs: unknown[];
+    createdAt: Date;
 }>;
 
 export async function makeJukebox(overrides: JukeboxOverrides = {}) {

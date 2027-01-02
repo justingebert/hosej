@@ -22,7 +22,13 @@ export const GROUP_LANGUAGES = ["de", "en"] as const;
 export type GroupLanguage = (typeof GROUP_LANGUAGES)[number];
 
 export interface IGroupJukeboxSettings {
-    concurrent: string[]; // array of names of jukebox, length is concurrent count
+    /** Days from one start to the next. `null`: only by hand. */
+    everyDays: number | null;
+    /** What a Jukebox is about when the packs have no new theme. */
+    theme: string;
+    packs: string[];
+    /** Do nothing anymore. Older versions of the app still show and send them. */
+    concurrent: string[];
     activationDays: number[];
 }
 

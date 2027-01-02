@@ -54,13 +54,21 @@ const SongSchema = new mongoose.Schema<ISong>({
 const jukeboxSchema = new mongoose.Schema<IJukebox>({
     groupId: { type: mongoose.Schema.Types.ObjectId, ref: "Group", required: true },
     title: { type: String },
+    templateId: { type: mongoose.Schema.Types.ObjectId, ref: "JukeboxTemplate" },
     active: { type: Boolean, default: false },
     songs: [SongSchema],
+    ratedAll: {
+        type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+        default: undefined,
+        select: false,
+    },
     chat: { type: mongoose.Schema.Types.ObjectId, ref: "Chat" },
     createdAt: { type: Date, default: Date.now },
 });
 
 jukeboxSchema.index({ groupId: 1, active: 1 });
+// A group never has two running, also when two people start one at the same moment.
+jukeboxSchema.index({ groupId: 1 }, { unique: true, partialFilterExpression: { active: true } });
 
 const Jukebox =
     (mongoose.models.Jukebox as mongoose.Model<IJukebox>) ||

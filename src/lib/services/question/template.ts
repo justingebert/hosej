@@ -1,6 +1,7 @@
 import QuestionTemplate from "@/db/models/QuestionTemplate";
 import Pack from "@/db/models/Pack";
 import RallyTemplate from "@/db/models/RallyTemplate";
+import JukeboxTemplate from "@/db/models/JukeboxTemplate";
 import Group from "@/db/models/Group";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/api/errorHandling";
 import type { QuestionType } from "@/types/models/question";
@@ -45,6 +46,23 @@ export async function getLatestPackId(packId: string): Promise<string> {
     return latest.packId;
 }
 
+// ─── Kinds of packs ─────────────────────────────────────────────────────────
+
+/** Where a group keeps its packs. */
+const FEATURE = {
+    [PackType.Question]: "questions",
+    [PackType.Rally]: "rallies",
+    [PackType.Jukebox]: "jukebox",
+} as const;
+
+const packsField = (type: PackType) => `features.${FEATURE[type]}.settings.packs`;
+
+const deleteTemplates = {
+    [PackType.Question]: (packId: string) => QuestionTemplate.deleteMany({ packId }),
+    [PackType.Rally]: (packId: string) => RallyTemplate.deleteMany({ packId }),
+    [PackType.Jukebox]: (packId: string) => JukeboxTemplate.deleteMany({ packId }),
+};
+
 // ─── Template CRUD ──────────────────────────────────────────────────────────
 
 type PackMeta = { name?: string; description?: string; category?: string; tags?: string[] };
@@ -54,7 +72,9 @@ async function assertNewPackId(packId: string): Promise<void> {
         throw new ValidationError("packId is required and cannot be empty");
     }
     const taken =
-        (await QuestionTemplate.exists({ packId })) || (await RallyTemplate.exists({ packId }));
+        (await QuestionTemplate.exists({ packId })) ||
+        (await RallyTemplate.exists({ packId })) ||
+        (await JukeboxTemplate.exists({ packId }));
     if (taken) {
         throw new ConflictError(`Pack "${packId}" already exists, upload the next version instead`);
     }
@@ -92,6 +112,21 @@ export async function createRallyPack(
         tasks.map(({ task, lengthInDays }) => ({ packId, task: task.trim(), lengthInDays }))
     );
     await savePack(packId, PackType.Rally, inserted.length, packMeta);
+    return { loaded: inserted.length };
+}
+
+export async function createJukeboxPack(
+    packId: string,
+    themes: { theme: string }[],
+    packMeta?: PackMeta
+): Promise<{ loaded: number }> {
+    if (themes.length === 0) throw new ValidationError("A pack needs at least one theme");
+    await assertNewPackId(packId);
+
+    const inserted = await JukeboxTemplate.insertMany(
+        themes.map(({ theme }) => ({ packId, theme: theme.trim() }))
+    );
+    await savePack(packId, PackType.Jukebox, inserted.length, packMeta);
     return { loaded: inserted.length };
 }
 
@@ -148,9 +183,6 @@ export async function createTemplatesFromArray(
     return { loaded: inserted.length, errors: [] };
 }
 
-const packsField = (type: PackType) =>
-    `features.${type === PackType.Rally ? "rallies" : "questions"}.settings.packs`;
-
 export async function addTemplatePackToGroup(
     groupId: string | Types.ObjectId,
     packId: string
@@ -169,17 +201,19 @@ export async function addTemplatePackToGroup(
         throw new NotFoundError("Group not found");
     }
 
-    const isRally = pack.type === PackType.Rally;
-    const { questions, rallies } = group.features;
-    const existingPacks = (isRally ? rallies : questions).settings.packs || [];
+    const existingPacks = group.features[FEATURE[pack.type]].settings.packs || [];
     if (existingPacks.some((id) => withoutVersion(id) === withoutVersion(packId))) {
         throw new ConflictError(`Pack "${packId}" is already added to this group`);
     }
 
-    const templates = isRally ? [] : await QuestionTemplate.find({ packId });
-    const tasks = isRally ? await RallyTemplate.find({ packId }) : [];
+    // Nothing waits for a Jukebox: its next theme is picked when it starts.
+    const themes =
+        pack.type === PackType.Jukebox ? await JukeboxTemplate.countDocuments({ packId }) : 0;
+    const templates =
+        pack.type === PackType.Question ? await QuestionTemplate.find({ packId }) : [];
+    const tasks = pack.type === PackType.Rally ? await RallyTemplate.find({ packId }) : [];
 
-    if (templates.length + tasks.length === 0) {
+    if (templates.length + tasks.length + themes === 0) {
         throw new NotFoundError(`No templates found for pack "${packId}"`);
     }
 
@@ -235,15 +269,14 @@ export async function getGroupPacks(
         throw new NotFoundError("Group not found");
     }
 
-    const { questions, rallies } = group.features;
-    const isRally = type === PackType.Rally;
-    const addedPacks = (isRally ? rallies : questions).settings.packs || [];
+    const addedPacks = group.features[FEATURE[type]].settings.packs || [];
     const otherLanguages = GROUP_LANGUAGES.filter((l) => l !== group.language);
 
     // Active packs that aren't tagged with another language, plus any packs the
     // group already has (even if deprecated/archived or cross-language).
     const visiblePacks = await Pack.find({
-        type: isRally ? PackType.Rally : { $ne: PackType.Rally },
+        // Question packs from before Rally packs have no type.
+        type: type === PackType.Question ? { $in: [PackType.Question, null] } : type,
         $or: [
             {
                 status: PackStatus.Active,
@@ -325,11 +358,7 @@ export async function deletePack(packId: string): Promise<{
         throw new NotFoundError(`Pack "${packId}" not found`);
     }
 
-    const templates = { packId };
-    const templateResult =
-        pack.type === PackType.Rally
-            ? await RallyTemplate.deleteMany(templates)
-            : await QuestionTemplate.deleteMany(templates);
+    const templateResult = await deleteTemplates[pack.type](packId);
 
     const field = packsField(pack.type);
     const groupResult = await Group.updateMany({ [field]: packId }, { $pull: { [field]: packId } });

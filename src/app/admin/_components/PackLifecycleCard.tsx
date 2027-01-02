@@ -13,6 +13,12 @@ import fetcher from "@/lib/fetcher";
 import type { PackDTO } from "@/types/models/pack";
 import { PackType, PackStatus } from "@/types/models/pack";
 
+const CONTENT = {
+    [PackType.Question]: "questions",
+    [PackType.Rally]: "tasks",
+    [PackType.Jukebox]: "themes",
+};
+
 type StatusAction =
     | { label: "Deprecate"; next: PackStatus.Deprecated }
     | { label: "Restore"; next: PackStatus.Active }
@@ -151,7 +157,7 @@ export default function PackLifecycleCard() {
                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                                     <span>
                                         {pack.questionCount}{" "}
-                                        {pack.type === PackType.Rally ? "tasks" : "questions"}
+                                        {CONTENT[pack.type ?? PackType.Question]}
                                     </span>
                                     {pack.category && <span>· {pack.category}</span>}
                                 </div>

@@ -6,7 +6,7 @@ vi.mock("@/lib/services/question", () => ({
     getLatestPackId: vi.fn(async (packId: string) => packId.replace("-v3-", "-v4-")),
     activateSmartQuestions: vi.fn().mockResolvedValue([]),
 }));
-vi.mock("../jukebox", () => ({ createGroupJukebox: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("../jukebox", () => ({ createGroupJukebox: vi.fn().mockResolvedValue(true) }));
 vi.mock("../rally", () => ({
     createRally: vi.fn().mockResolvedValue(undefined),
     startNextRally: vi.fn().mockResolvedValue(undefined),
@@ -40,15 +40,19 @@ import {
     getGroupStats,
     getGroupHistory,
 } from "./group";
+import german from "../../../../data/de/jukebox-mixtape.json";
+import english from "../../../../data/en/jukebox-mixtape.json";
 import Group from "@/db/models/Group";
 import User from "@/db/models/User";
 import Question from "@/db/models/Question";
 import Rally from "@/db/models/Rally";
 import Jukebox from "@/db/models/Jukebox";
+import { createGroupJukebox } from "../jukebox";
 import { addTemplatePackToGroup, activateSmartQuestions } from "@/lib/services/question";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/lib/api/errorHandling";
 import { RallyStatus } from "@/types/models/rally";
 import { QuestionType } from "@/types/models/question";
+import { UpdateGroupSchema } from "@/lib/validation/groups";
 
 beforeAll(setupTestDb);
 afterAll(teardownTestDb);
@@ -168,6 +172,20 @@ describe("createGroup", () => {
             expect.anything(),
             expect.stringMatching(/-en$/)
         );
+    });
+
+    it.each([
+        ["de", german],
+        ["en", english],
+    ] as const)("starts a group in %s with a theme that the pack also has", async (lang, pack) => {
+        const user = await makeUser();
+
+        const { _id } = await createGroup(user._id.toString(), "Test Group", lang);
+
+        const [groupId, { title }] = vi.mocked(createGroupJukebox).mock.calls[0];
+        expect(groupId).toEqual(_id);
+        // The pack leaves out what a group had by its name, so it has to be the same.
+        expect(pack.map(({ theme }) => theme)).toContain(title);
     });
 
     it("throws ValidationError when name is missing", async () => {
@@ -308,6 +326,30 @@ describe("updateGroup", () => {
         expect(result.features.jukebox.settings.concurrent).toEqual(
             group.features.jukebox.settings.concurrent
         );
+    });
+
+    it("keeps the Jukebox's rhythm and theme when an old app saves names and days", async () => {
+        const admin = await makeUser();
+        const group = await makeGroup({
+            admin: admin._id,
+            features: { jukebox: { settings: { everyDays: null, theme: "Throwback" } } },
+        });
+        const { features } = UpdateGroupSchema.parse({
+            features: {
+                jukebox: { settings: { concurrent: ["A", "B"], activationDays: [1, 15] } },
+            },
+        });
+
+        const { features: saved } = await updateGroup(admin._id.toString(), group._id.toString(), {
+            features,
+        });
+
+        expect(saved.jukebox.settings).toMatchObject({
+            everyDays: null,
+            theme: "Throwback",
+            concurrent: ["A", "B"],
+            activationDays: [1, 15],
+        });
     });
 
     it("throws ForbiddenError when user is not admin", async () => {

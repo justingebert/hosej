@@ -5,7 +5,7 @@ import { withErrorHandling } from "@/lib/api/errorHandling";
 import { assertCronAuth } from "@/lib/api/cronAuth";
 import { runOncePerDay } from "@/lib/services/group";
 import { activateSmartQuestions } from "@/lib/services/question";
-import { activateJukeboxes } from "@/lib/services/jukebox";
+import { startDueJukebox } from "@/lib/services/jukebox";
 import { processRallyStateTransitions } from "@/lib/services/rally";
 import { sendNotification } from "@/lib/integrations/push";
 import { notify } from "@/lib/integrations/expoPush";
@@ -42,7 +42,7 @@ export const GET = withErrorHandling(async (req: NextRequest) => {
             group.features.questions.settings.lastQuestionDate = new Date();
             await group.save();
         });
-        await runOncePerDay(group, "jukebox", () => activateJukeboxes(group));
+        await runOncePerDay(group, "jukebox", () => startDueJukebox(group));
         await runOncePerDay(group, "rallies", () =>
             processRallyStateTransitions(group._id.toString())
         );

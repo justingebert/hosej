@@ -15,7 +15,8 @@ export enum NotificationEvent {
 
 export type NotificationContext = {
     groupName?: string;
-    monthName?: string;
+    /** What a Jukebox is about. */
+    theme?: string;
 };
 
 type Copy = { title: string; body: string };
@@ -48,22 +49,22 @@ const TEMPLATES: Record<NotificationEvent, LangMap> = {
     [NotificationEvent.JukeboxNew]: {
         en: {
             default: {
-                title: "Jukebox 🎶",
-                body: "Drop your tracks!",
+                title: "New Jukebox 🎶",
+                body: "{theme}",
             },
             chaos: {
-                title: "🎶 Jukebox 🎶",
-                body: "Submit your songs — let the votefarming begin 🎶",
+                title: "🎶 New Jukebox 🎶",
+                body: "{theme}. Let the votefarming begin 🎶",
             },
         },
         de: {
             default: {
-                title: "Jukebox 🎶",
-                body: "Teile deine Tracks!",
+                title: "Neue Jukebox 🎶",
+                body: "{theme}",
             },
             chaos: {
-                title: "🎶 Jukebox 🎶",
-                body: "Songs einreichen — lasset das Votefarming beginnen 🎶",
+                title: "🎶 Neue Jukebox 🎶",
+                body: "{theme}. Lasset das Votefarming beginnen 🎶",
             },
         },
     },

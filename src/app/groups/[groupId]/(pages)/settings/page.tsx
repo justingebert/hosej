@@ -179,11 +179,11 @@ export default function GroupSettingsPage() {
                             onRallyEveryDaysChange={(value) =>
                                 updateRallySettings({ everyDays: value })
                             }
-                            onJukeboxConcurrentChange={(value) =>
-                                updateJukeboxSettings({ concurrent: value })
+                            onJukeboxEveryDaysChange={(value) =>
+                                updateJukeboxSettings({ everyDays: value })
                             }
-                            onJukeboxActivationDaysChange={(value) =>
-                                updateJukeboxSettings({ activationDays: value })
+                            onJukeboxThemeChange={(value) =>
+                                updateJukeboxSettings({ theme: value })
                             }
                         />
                     )}

@@ -6,7 +6,7 @@ import { getHistoryEntries } from "@/lib/services/group";
 import { HistoryEntriesQuerySchema } from "@/lib/validation/groups";
 import { parseQuery } from "@/lib/validation/parseBody";
 
-/** Questions, Rallies and Photobooths. `/history` stays questions only, for the web and older apps. */
+/** Questions, Rallies, Photobooths and Jukeboxes. `/history` stays questions only, for the web and older apps. */
 export const GET = withAuthAndErrors(
     async (
         req: NextRequest,

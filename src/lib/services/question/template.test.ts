@@ -4,6 +4,7 @@ import { Types } from "mongoose";
 import { setupTestDb, teardownTestDb, clearCollections } from "@/test/db";
 import { makeUser, makeGroup } from "@/test/factories";
 import {
+    createJukeboxPack,
     createRallyPack,
     createTemplatesFromArray,
     addTemplatePackToGroup,
@@ -15,6 +16,7 @@ import {
     deletePack,
 } from "./template";
 import QuestionTemplate from "@/db/models/QuestionTemplate";
+import JukeboxTemplate from "@/db/models/JukeboxTemplate";
 import Pack from "@/db/models/Pack";
 import Question from "@/db/models/Question";
 import Rally from "@/db/models/Rally";
@@ -622,5 +624,40 @@ describe("Rally packs", () => {
         expect(await RallyTemplate.countDocuments()).toBe(0);
         expect([...(await packsOf(group._id)).rallies.settings.packs]).toEqual([]);
         expect(await Rally.countDocuments({ groupId: group._id })).toBe(2);
+    });
+});
+
+describe("Jukebox packs", () => {
+    const THEMES = [{ theme: "Best song for cooking" }, { theme: " Best song to wake up to " }];
+
+    it("only goes into the group's settings, once, and is listed on its own", async () => {
+        const group = await makeGroup({ language: "en" });
+        await createJukeboxPack("mix-v1-en", THEMES, { name: "Mixtape", tags: ["en"] });
+        await createJukeboxPack("mix-v1-de", THEMES, { tags: ["de"] });
+        await addTemplatePackToGroup(group._id, "mix-v1-en");
+
+        const { jukebox, questions } = (await Group.findById(group._id).orFail()).features;
+        expect([...jukebox.settings.packs]).toEqual(["mix-v1-en"]);
+        expect([...questions.settings.packs]).toEqual([]);
+        await expect(addTemplatePackToGroup(group._id, "mix-v1-en")).rejects.toThrow(ConflictError);
+
+        const offered = (type?: PackType) => getGroupPacks(group._id.toString(), type);
+        expect(await offered(PackType.Jukebox)).toMatchObject([
+            { packId: "mix-v1-en", name: "Mixtape", questionCount: 2, added: true },
+        ]);
+        expect(await offered()).toEqual([]);
+        expect(await offered(PackType.Rally)).toEqual([]);
+    });
+
+    it("is deleted with its themes and taken out of the groups", async () => {
+        const group = await makeGroup();
+        await createJukeboxPack("mix-v1-en", THEMES);
+        await addTemplatePackToGroup(group._id, "mix-v1-en");
+
+        expect(await deletePack("mix-v1-en")).toEqual({ templatesDeleted: 2, groupsUpdated: 1 });
+
+        expect(await JukeboxTemplate.countDocuments()).toBe(0);
+        const { jukebox } = (await Group.findById(group._id).orFail()).features;
+        expect([...jukebox.settings.packs]).toEqual([]);
     });
 });
