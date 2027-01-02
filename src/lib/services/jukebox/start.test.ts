@@ -7,11 +7,14 @@ vi.mock("@/lib/integrations/expoPush", () => ({ notify }));
 import { clearCollections, setupTestDb, teardownTestDb } from "@/test/db";
 import { makeGroup, makeJukebox, makeUser } from "@/test/factories";
 import { getPushCalls, resetPushFake } from "@/test/fakes/push";
+import ActivityEvent from "@/db/models/ActivityEvent";
 import Chat from "@/db/models/Chat";
 import Group from "@/db/models/Group";
 import Jukebox from "@/db/models/Jukebox";
 import { ConflictError, ForbiddenError } from "@/lib/api/errorHandling";
+import { recordActivity } from "@/lib/services/activity";
 import { createJukeboxPack } from "@/lib/services/question";
+import { ActivityFeature, ActivityType } from "@/types/models/activityEvent";
 import { getNextJukebox, startDueJukebox, startJukeboxByHand } from "./start";
 
 beforeAll(async () => {
@@ -183,14 +186,21 @@ describe("startJukeboxByHand", () => {
         expect(await group.all()).toEqual([]);
     });
 
-    it("doesn't end a Jukebox of another group", async () => {
+    it("leaves a Jukebox of another group and its news alone", async () => {
         const group = await setup({ everyDays: null });
         const elsewhere = await setup();
         const theirs = await elsewhere.run("Theirs", new Date());
+        await recordActivity({
+            groupId: elsewhere.groupId,
+            type: ActivityType.JukeboxActivated,
+            feature: ActivityFeature.Jukebox,
+            entityId: theirs,
+        });
 
         await group.byHand(theirs);
 
         expect(await elsewhere.running()).toEqual(["Theirs"]);
+        expect(await ActivityEvent.countDocuments({ entityId: theirs })).toBe(1);
     });
 });
 

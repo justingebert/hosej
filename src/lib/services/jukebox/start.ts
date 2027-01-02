@@ -84,10 +84,15 @@ async function tellGroup(group: GroupDocument, theme: string, exceptUserId?: str
 async function startNext(group: GroupDocument, ending?: Id, startedBy?: string): Promise<void> {
     const theme = await pickTheme(group);
     if (ending) {
-        await Jukebox.updateOne({ _id: ending, groupId: group._id }, { active: false });
-        clearActivityForEntities([ending]).catch((err) =>
-            console.error("Activity cleanup failed", err)
+        const { modifiedCount } = await Jukebox.updateOne(
+            { _id: ending, groupId: group._id },
+            { active: false }
         );
+        if (modifiedCount === 1) {
+            clearActivityForEntities([ending]).catch((err) =>
+                console.error("Activity cleanup failed", err)
+            );
+        }
     }
     if (await createGroupJukebox(group._id, theme, startedBy)) {
         await tellGroup(group, theme.title, startedBy);

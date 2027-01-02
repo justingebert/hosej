@@ -6,10 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FeatureSettingsAccordionSimple } from "@/app/groups/[groupId]/(pages)/settings/_components/FeatureSettingsAccordionSimple";
 import { JukeboxSettings } from "@/app/groups/[groupId]/(pages)/settings/_components/JukeboxSettings";
 import { QuestionSettings } from "@/app/groups/[groupId]/(pages)/settings/_components/QuestionSettings";
-import {
-    RallySettings,
-    rallyRhythm,
-} from "@/app/groups/[groupId]/(pages)/settings/_components/RallySettings";
+import { RallySettings } from "@/app/groups/[groupId]/(pages)/settings/_components/RallySettings";
+import { rhythmLabel } from "@/app/groups/[groupId]/(pages)/settings/_components/Rhythm";
 import type { GroupDTO } from "@/types/models/group";
 
 export function GroupFeatureSettingsCard({
@@ -17,24 +15,21 @@ export function GroupFeatureSettingsCard({
     features,
     onQuestionCountChange,
     onRallyEveryDaysChange,
-    onJukeboxConcurrentChange,
-    onJukeboxActivationDaysChange,
+    onJukeboxEveryDaysChange,
+    onJukeboxThemeChange,
 }: {
     groupId: string;
     features: GroupDTO["features"];
     onQuestionCountChange: (value: number) => void;
     onRallyEveryDaysChange: (value: number | null) => void;
-    onJukeboxConcurrentChange: (value: string[]) => void;
-    onJukeboxActivationDaysChange: (value: number[]) => void;
+    onJukeboxEveryDaysChange: (value: number | null) => void;
+    onJukeboxThemeChange: (value: string) => void;
 }) {
     const { questions, rallies, jukebox } = features;
 
     const questionSummary = `${questions.settings.questionCount}/day`;
-    const rallySummary = rallyRhythm(rallies.settings.everyDays);
-    const jukeboxSummary = buildJukeboxSummary(
-        jukebox.settings.concurrent.length,
-        jukebox.settings.activationDays.length
-    );
+    const rallySummary = rhythmLabel(rallies.settings.everyDays);
+    const jukeboxSummary = rhythmLabel(jukebox.settings.everyDays);
 
     return (
         <Card>
@@ -76,20 +71,14 @@ export function GroupFeatureSettingsCard({
                         summary={jukeboxSummary}
                     >
                         <JukeboxSettings
-                            concurrent={jukebox.settings.concurrent}
-                            activationDays={jukebox.settings.activationDays}
-                            onConcurrentChange={onJukeboxConcurrentChange}
-                            onActivationDaysChange={onJukeboxActivationDaysChange}
+                            everyDays={jukebox.settings.everyDays}
+                            theme={jukebox.settings.theme}
+                            onEveryDaysChange={onJukeboxEveryDaysChange}
+                            onThemeChange={onJukeboxThemeChange}
                         />
                     </FeatureSettingsAccordionSimple>
                 </Accordion>
             </CardContent>
         </Card>
     );
-}
-
-function buildJukeboxSummary(concurrentCount: number, activationDayCount: number): string {
-    const themeLabel = concurrentCount === 1 ? "theme" : "themes";
-    const dayLabel = activationDayCount === 1 ? "day" : "days";
-    return `${concurrentCount} ${themeLabel} • ${activationDayCount} ${dayLabel}/mo`;
 }
