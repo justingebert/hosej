@@ -14,8 +14,8 @@ import { SENT_PHOTOBOOTH_PHOTO_POINTS } from "@/lib/utils/POINT_CONFIG";
 import { ActivityFeature, ActivityType } from "@/types/models/activityEvent";
 import { EntityModel } from "@/types/models/chat";
 import type { GroupDocument } from "@/types/models/group";
-import type { PhotoboothDocument, PhotoboothView } from "@/types/models/photobooth";
-import { nextPhotoboothAt } from "./surprise";
+import type { NextPhotobooth, PhotoboothDocument, PhotoboothView } from "@/types/models/photobooth";
+import { nextPhotoboothAt, roughly } from "./surprise";
 
 const OPEN_FOR_MS = 24 * 60 * 60 * 1000;
 /** As long as for Rally photos: a page in the app stays open for a while. */
@@ -107,6 +107,19 @@ export async function getLatestPhotobooth(
         $or: [{ closesAt: { $gt: now } }, { "photos.0": { $exists: true } }],
     }).sort({ startedAt: -1 });
     return photobooth && viewOf(photobooth, userId, now);
+}
+
+/** Only roughly: the exact time stays on the server. Null when none is planned. */
+export async function getNextPhotobooth(
+    userId: string,
+    groupId: string,
+    now = new Date()
+): Promise<NextPhotobooth | null> {
+    await isUserInGroup(userId, groupId);
+
+    const group = await Group.findById(groupId).select("+nextPhotoboothAt");
+    if (!group?.nextPhotoboothAt) return null;
+    return roughly(group.nextPhotoboothAt, group.features.photobooth.settings.perWeek, now);
 }
 
 /** An old one, to look back at. */

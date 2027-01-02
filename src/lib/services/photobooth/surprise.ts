@@ -1,3 +1,5 @@
+import type { NextPhotobooth } from "@/types/models/photobooth";
+
 /**
  * When a group's next Photobooth starts. The week, from Monday, is cut into as many
  * parts as the group wants photobooths, and each part gets one at a random time. So they
@@ -7,6 +9,7 @@ const TIME_ZONE = "Europe/Berlin";
 const FIRST_MINUTE = 10 * 60;
 /** The last check of the day is at 21:45. */
 const LAST_MINUTE = 21 * 60 + 45;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const local = new Intl.DateTimeFormat("en-GB", {
     timeZone: TIME_ZONE,
@@ -63,4 +66,19 @@ export function nextPhotoboothAt(
             )
         )
     );
+}
+
+/**
+ * All that people may know about the next one: the week, because its day and time are
+ * the surprise. When it is daily, the day is none.
+ */
+export function roughly(next: Date, perWeek: number, now: Date): NextPhotobooth {
+    const [nextDay, today] = [next, now].map((date) =>
+        Math.floor(clockOf(date).getTime() / DAY_MS)
+    );
+    if (perWeek === 7) return nextDay <= today ? "today" : "tomorrow";
+
+    // Day 0 was a Thursday, and weeks start on Monday.
+    const weekOf = (day: number) => Math.floor((day + 3) / 7);
+    return weekOf(nextDay) <= weekOf(today) ? "thisWeek" : "nextWeek";
 }
