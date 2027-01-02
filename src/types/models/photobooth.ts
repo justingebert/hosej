@@ -25,6 +25,9 @@ export interface IPhotobooth {
 
 export type PhotoboothDocument = HydratedDocument<IPhotobooth>;
 
+/** When the next one comes, as much as people may know. */
+export type NextPhotobooth = "today" | "tomorrow" | "thisWeek" | "nextWeek";
+
 /** GET /photobooths. Photos and chat only once you may see them, `sentBy` always. */
 export type PhotoboothView = {
     _id: Types.ObjectId;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextPhotoboothAt } from "./surprise";
+import { nextPhotoboothAt, roughly } from "./surprise";
 
 const TUESDAY = new Date("2026-12-29T13:20:00Z");
 const first = () => 0;
@@ -48,5 +48,27 @@ describe("nextPhotoboothAt", () => {
             expect(next > now).toBe(true);
             expect(time >= "10:00:00" && time < "21:45:00").toBe(true);
         }
+    });
+});
+
+describe("roughly", () => {
+    it("only says which week", () => {
+        const in2 = (next: string) => roughly(new Date(next), 2, TUESDAY);
+        expect(in2("2026-12-29T19:00:00Z")).toBe("thisWeek");
+        expect(in2("2027-01-03T20:44:00Z")).toBe("thisWeek");
+        expect(in2("2027-01-04T09:00:00Z")).toBe("nextWeek");
+    });
+
+    it("says the day when it is daily, because that is no surprise", () => {
+        const daily = (next: string) => roughly(new Date(next), 7, TUESDAY);
+        expect(daily("2026-12-29T19:00:00Z")).toBe("today");
+        expect(daily("2026-12-30T09:00:00Z")).toBe("tomorrow");
+    });
+
+    it("goes by the days in Berlin", () => {
+        // Already Monday there.
+        const now = new Date("2027-01-03T23:30:00Z");
+        expect(roughly(new Date("2027-01-04T09:00:00Z"), 2, now)).toBe("thisWeek");
+        expect(roughly(new Date("2027-01-04T09:00:00Z"), 7, now)).toBe("today");
     });
 });

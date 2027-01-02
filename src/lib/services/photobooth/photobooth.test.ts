@@ -22,6 +22,7 @@ import { deleteGroup, updateGroup } from "@/lib/services/group";
 import {
     addPhotoboothPhoto,
     getLatestPhotobooth,
+    getNextPhotobooth,
     getPhotobooth,
     startDuePhotobooths,
 } from "./photobooth";
@@ -208,6 +209,28 @@ describe("getLatestPhotobooth", () => {
         const { groupId } = await openPhotobooth();
         const stranger = await makeUser();
         await expect(getLatestPhotobooth(stranger._id.toString(), groupId)).rejects.toThrow(
+            ForbiddenError
+        );
+    });
+});
+
+describe("getNextPhotobooth", () => {
+    it("says roughly when, and never the time", async () => {
+        const { group, groupId, mia } = await openPhotobooth();
+        await setNext(group._id, new Date("2027-01-02T15:40:00Z"));
+        expect(await getNextPhotobooth(mia, groupId, NOW)).toBe("thisWeek");
+    });
+
+    it("is null without a planned one", async () => {
+        const { group, groupId, mia } = await openPhotobooth();
+        await setNext(group._id, null);
+        expect(await getNextPhotobooth(mia, groupId, NOW)).toBeNull();
+    });
+
+    it("is only for members", async () => {
+        const { groupId } = await openPhotobooth();
+        const stranger = await makeUser();
+        await expect(getNextPhotobooth(stranger._id.toString(), groupId)).rejects.toThrow(
             ForbiddenError
         );
     });
