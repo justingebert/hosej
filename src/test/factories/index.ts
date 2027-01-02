@@ -6,8 +6,10 @@ import Question from "@/db/models/Question";
 import Rally from "@/db/models/Rally";
 import Jukebox from "@/db/models/Jukebox";
 import Chat from "@/db/models/Chat";
+import type { EntityModel } from "@/types/models/chat";
+import type { IJukebox } from "@/types/models/jukebox";
 import { QuestionType } from "@/types/models/question";
-import { RallyStatus } from "@/types/models/rally";
+import { RallyStatus, type IRally } from "@/types/models/rally";
 
 let counter = 0;
 const uniq = () => `${Date.now()}_${++counter}`;
@@ -65,7 +67,7 @@ export type QuestionOverrides = Partial<{
     groupId: Types.ObjectId;
     question: string;
     questionType: QuestionType;
-    options: unknown;
+    options: unknown[];
     active: boolean;
     used: boolean;
     submittedBy: Types.ObjectId;
@@ -103,7 +105,7 @@ export async function makeRally(overrides: RallyOverrides = {}) {
         task: overrides.task ?? `rally_${uniq()}`,
         status: overrides.status ?? RallyStatus.Created,
         lengthInDays: overrides.lengthInDays ?? 3,
-        ...overrides,
+        ...(overrides as Partial<IRally>),
     });
 }
 
@@ -119,7 +121,7 @@ export async function makeJukebox(overrides: JukeboxOverrides = {}) {
     return Jukebox.create({
         groupId: overrides.groupId ?? new Types.ObjectId(),
         title: overrides.title ?? `jukebox_${uniq()}`,
-        ...overrides,
+        ...(overrides as Partial<IJukebox>),
     });
 }
 
@@ -134,7 +136,7 @@ export async function makeChat(overrides: ChatOverrides = {}) {
     return Chat.create({
         group: overrides.group ?? new Types.ObjectId(),
         entity: overrides.entity ?? new Types.ObjectId(),
-        entityModel: overrides.entityModel ?? "Question",
+        entityModel: (overrides.entityModel ?? "Question") as EntityModel,
         messages: overrides.messages ?? [],
     });
 }

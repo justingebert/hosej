@@ -264,7 +264,7 @@ export async function updateUser(userId: string, data: UpdateUserData): Promise<
     if (Object.keys(unset).length > 0) update.$unset = unset;
     if (Object.keys(addToSet).length > 0) update.$addToSet = addToSet;
 
-    const updatedUser = await User.findByIdAndUpdate(userId, update, { new: true });
+    const updatedUser = await User.findByIdAndUpdate(userId, update, { returnDocument: "after" });
     if (!updatedUser) throw new NotFoundError("User not found");
     return updatedUser;
 }

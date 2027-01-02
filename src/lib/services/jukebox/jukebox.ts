@@ -11,7 +11,7 @@ import { addPointsToMember } from "@/lib/services/group";
 import { ADDED_SONG_POINTS, RATED_ALL_SONGS_POINTS } from "@/lib/utils/POINT_CONFIG";
 import { ActivityFeature, ActivityType } from "@/types/models/activityEvent";
 import { resolveAvatarUrl } from "@/lib/services/user/user";
-import type { FilterQuery } from "mongoose";
+import type { QueryFilter } from "mongoose";
 
 // ─── Query helpers ───────────────────────────────────────────
 
@@ -70,7 +70,7 @@ export async function getJukebox(userId: string, groupId: string, jukeboxId: str
     return jukebox;
 }
 
-async function findJukeboxes(userId: string, query: FilterQuery<IJukebox>) {
+async function findJukeboxes(userId: string, query: QueryFilter<IJukebox>) {
     const jukeboxes = await Jukebox.find(query)
         .sort({ createdAt: -1 })
         .limit(1)
@@ -152,7 +152,7 @@ export async function addSong(
     const updated = await Jukebox.findOneAndUpdate(
         { _id: jukeboxId, "songs.submittedBy": { $ne: userId } },
         { $push: { songs: newSong } },
-        { new: true }
+        { returnDocument: "after" }
     );
     if (!updated) throw new ConflictError("You have already submitted a song to this jukebox");
     await addPoints(groupId, userId, ADDED_SONG_POINTS);
@@ -208,7 +208,7 @@ export async function rateSong(
             songs: { $elemMatch: { _id: songId, "ratings.userId": { $ne: userId } } },
         },
         { $push: { "songs.$.ratings": { userId, rating } } },
-        { new: true }
+        { returnDocument: "after" }
     );
     if (!updated) throw new ConflictError("User has already rated this song");
 

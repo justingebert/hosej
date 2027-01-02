@@ -29,7 +29,7 @@ export async function joinGroup(
     const group = await Group.findOneAndUpdate(
         { _id: groupId, "members.user": { $ne: user._id } },
         { $push: { members: { user: user._id, name: user.username } } },
-        { new: true }
+        { returnDocument: "after" }
     );
     if (!group && !(await Group.exists({ _id: groupId }))) {
         throw new NotFoundError("Group not found");
@@ -53,7 +53,7 @@ export async function takeOutMember(
     const group = await Group.findOneAndUpdate(
         { _id: groupId },
         { $pull: { members: { user: userId } } },
-        { new: true }
+        { returnDocument: "after" }
     );
     if (!group || group.members.length === 0) return group;
     if (group.members.some((member) => group.admin.equals(member.user))) return group;

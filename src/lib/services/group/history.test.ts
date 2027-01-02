@@ -127,7 +127,7 @@ describe("getHistoryEntries", () => {
             frontKey: `${backKey}-selfie`,
             sentAt: day(21),
         }));
-        const make = (start: number, sent: unknown[]) =>
+        const make = (start: number, sent: typeof photos) =>
             Photobooth.create({
                 groupId,
                 startedAt: day(start),

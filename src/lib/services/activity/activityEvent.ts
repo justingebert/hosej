@@ -124,7 +124,7 @@ export async function markFeatureSeen(
     const result = await Group.findOneAndUpdate(
         { _id: groupId, "members.user": userId },
         { $set: { [`members.$.lastSeenAt.${key}`]: now } },
-        { new: true }
+        { returnDocument: "after" }
     );
 
     if (!result) throw new NotFoundError("Group or member not found");
