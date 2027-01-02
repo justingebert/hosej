@@ -12,6 +12,7 @@ import type { IJukeboxProcessed } from "@/types/models/jukebox";
 import { Card } from "@/components/ui/card";
 import { JukeboxSearch } from "@/app/groups/[groupId]/jukebox/_components/jukeboxSearch";
 import { JukeboxSubmissions } from "@/app/groups/[groupId]/jukebox/_components/jukeboxSubmissions";
+import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMarkFeatureSeen } from "@/hooks/useMarkFeatureSeen";
 import { SkeletonList } from "@/components/ui/custom/SkeletonList";
@@ -52,11 +53,14 @@ const JukeboxPage = () => {
             ) : (
                 <div className="space-y-4">
                     {!jukebox.userHasSubmitted && addedTo !== jukebox._id && (
-                        <JukeboxSearch
-                            jukebox={jukebox}
-                            toast={toast}
-                            onAdded={() => setAddedTo(jukebox._id)}
-                        />
+                        <>
+                            <JukeboxSearch
+                                jukebox={jukebox}
+                                toast={toast}
+                                onAdded={() => setAddedTo(jukebox._id)}
+                            />
+                            <Separator />
+                        </>
                     )}
                     <JukeboxSubmissions jukebox={jukebox} user={user!} toast={toast} />
                 </div>
