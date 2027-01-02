@@ -97,7 +97,8 @@ it("says when Apple doesn't have the song", async () => {
     expect(await getSong("1")).toBeNull();
 });
 
-describe("when Apple refuses a token that is fine", () => {
+// 401: refuses a token that is fine, 429: too many questions, 500: is down.
+describe.each([401, 429, 500])("when Apple Music answers with %i", (broken) => {
     beforeEach(() => void vi.spyOn(console, "warn").mockImplementation(() => {}));
 
     const track = {
@@ -113,7 +114,7 @@ describe("when Apple refuses a token that is fine", () => {
         fetchMock.mockImplementation(async (url) =>
             String(url).startsWith("https://itunes.apple.com/")
                 ? answer(status, { results })
-                : answer(401)
+                : answer(broken)
         );
 
     it("finds the same songs in the open search", async () => {
